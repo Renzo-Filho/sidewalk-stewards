@@ -222,11 +222,14 @@ export function useHeatmap(mapRef, meta2x2, sortKey, visible = true, filterIds =
     if (src) src.updateImage({ url: dataUrl, coordinates: coords });
   }, [mapRef, filteredMeta, sortKey, visible, globalRange]);
 
+  // render() draws the field on the map (an external system) and keeps the value
+  // range it drew for the legend; deriving the range apart would draw it twice.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { render(); }, [render]);
 
   useEffect(() => {
+    const map = mapRef.current;
     return () => {
-      const map = mapRef.current;
       if (!map) return;
       try {
         if (map.getLayer(LAYER_ID))  map.removeLayer(LAYER_ID);

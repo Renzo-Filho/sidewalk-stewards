@@ -73,7 +73,7 @@ export function StreetViewPanel({ panel, onClose, onPanoChange }) {
         panoRef.current = null;
       }
     };
-  }, [panel.location, panel.heading, panel.open]);
+  }, [panel.location, panel.heading, panel.open, onPanoChange]);
 
   if (!panel.open) return null;
 

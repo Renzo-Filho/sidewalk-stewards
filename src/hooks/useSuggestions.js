@@ -32,11 +32,7 @@ export function useSuggestions() {
   }, []);
 
   useEffect(() => {
-    if (cachedSuggestions) {
-      setSuggestions(cachedSuggestions);
-      return;
-    }
-    load();
+    if (!cachedSuggestions) load();
   }, [load]);
 
   const reload = useCallback(() => {

@@ -42,8 +42,7 @@ export function useTileSelectorLayer(mapRef, {
 
     return () => {
       mounted = false;
-      const m = mapRef.current;
-      if (!m) return;
+      const m = map;
       try {
         if (m.getLayer(FILL_LAYER)) m.removeLayer(FILL_LAYER);
         if (m.getLayer(LINE_LAYER)) m.removeLayer(LINE_LAYER);
@@ -78,8 +77,7 @@ export function useTileSelectorLayer(mapRef, {
       }
     }
     return () => {
-      const m = mapRef.current;
-      if (!m) return;
+      const m = map;
       m.dragPan.enable();
       m.boxZoom.enable();
       m.getCanvas().style.cursor = "";

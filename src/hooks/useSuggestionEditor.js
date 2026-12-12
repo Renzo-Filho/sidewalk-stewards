@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 const HANDLE_SOURCE = "sugg-edit-handles-source";
 const VERT_LAYER    = "sugg-edit-vertex-layer";
@@ -74,8 +74,10 @@ export function useSuggestionEditor(mapRef, editingFeaturesMap, onCommit) {
   const dragRef        = useRef(null);
   const featuresMapRef = useRef(editingFeaturesMap);
   const onCommitRef    = useRef(onCommit);
-  featuresMapRef.current = editingFeaturesMap;
-  onCommitRef.current    = onCommit;
+  useLayoutEffect(() => {
+    featuresMapRef.current = editingFeaturesMap;
+    onCommitRef.current    = onCommit;
+  });
 
   useEffect(() => {
     const map = mapRef.current;
@@ -182,7 +184,7 @@ export function useSuggestionEditor(mapRef, editingFeaturesMap, onCommit) {
     else map.once("load", setup);
 
     return () => {
-      const m = mapRef.current;
+      const m = map;
       if (dragRef.current) {
         dragRef.current = null;
         m?.dragPan.enable();

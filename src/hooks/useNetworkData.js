@@ -33,10 +33,7 @@ export function useNetworkData() {
   }, []);
 
   useEffect(() => {
-    if (cachedData) {
-      setData(cachedData);
-      return;
-    }
+    if (cachedData) return;
     load().catch((err) => console.error("Failed to load network data:", err));
   }, [load]);
 

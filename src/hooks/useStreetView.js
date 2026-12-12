@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { isDrawingRef } from "./drawingState";
 
@@ -45,8 +45,10 @@ export function useStreetView(mapRef, mapZoom, brushActive) {
   const innerElRef       = useRef(null);
   const accumulatedAngle = useRef(0);
 
-  zoomRef.current  = mapZoom;
-  brushRef.current = brushActive;
+  useLayoutEffect(() => {
+    zoomRef.current  = mapZoom;
+    brushRef.current = brushActive;
+  });
 
   const removeMarker = useCallback(() => {
     if (markerRef.current) {

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { isDrawingRef } from "./drawingState";
 
 const DRAW_SOURCE = "draw-poly-source";
@@ -11,8 +11,10 @@ export function useDrawPolygon(mapRef, isDrawing, onComplete, onCancel) {
   const addedRef     = useRef(false);
   const onCompleteRef = useRef(onComplete);
   const onCancelRef   = useRef(onCancel);
-  onCompleteRef.current = onComplete;
-  onCancelRef.current   = onCancel;
+  useLayoutEffect(() => {
+    onCompleteRef.current = onComplete;
+    onCancelRef.current   = onCancel;
+  });
 
   useEffect(() => {
     isDrawingRef.current = isDrawing;
@@ -163,7 +165,7 @@ export function useDrawPolygon(mapRef, isDrawing, onComplete, onCancel) {
       ringRef.current   = [];
       cursorRef.current = null;
 
-      const m = mapRef.current;
+      const m = map;
       if (m) {
         m.off("click",     h.click);
         m.off("dblclick",  h.dblclick);

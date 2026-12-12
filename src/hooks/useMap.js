@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import { tileToLngLatBounds } from "../utils/tileUtils";
 
@@ -28,8 +28,10 @@ export function useMap(center, zoom) {
 
   const [bounds, setBounds] = useState(null);
   const [mapZoom, setMapZoom] = useState(zoom);
+  const [mapReady, setMapReady] = useState(false);
 
-  useEffect(() => {
+  // A layout effect, so the map exists before any effect that adds layers to it runs.
+  useLayoutEffect(() => {
     if (mapRef.current) return;
 
     const map = new maplibregl.Map({
@@ -80,6 +82,10 @@ export function useMap(center, zoom) {
     map.on("zoomend", syncState);
 
     mapRef.current = map;
+    // Signals MapView to mount its children (the layer hooks) now, synchronously,
+    // after its own map effects, so the layers stack in the same order as before.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the map is an external object; this state only marks it as created
+    setMapReady(true);
 
     return () => {
       map.remove();
@@ -110,5 +116,5 @@ export function useMap(center, zoom) {
     });
   };
 
-  return { mapContainerRef, mapRef, bounds, mapZoom, flyToTile, fitToTile };
+  return { mapContainerRef, mapRef, mapReady, bounds, mapZoom, flyToTile, fitToTile };
 }
