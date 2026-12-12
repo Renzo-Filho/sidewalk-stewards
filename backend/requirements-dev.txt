@@ -1,6 +1,12 @@
-# API test dependencies only (no torch): pip install -r backend/requirements-dev.txt
+# Test dependencies only (no torch): pip install -r backend/requirements-dev.txt
 fastapi
 uvicorn
 python-dotenv
 httpx
 pytest
+# City preparation tests (backend/tests/pipeline)
+numpy
+Pillow
+shapely
+geopandas
+rasterio

@@ -283,7 +283,7 @@ def main(argv=None):
     ap.add_argument("--name", required=True, help="city name shown by the page")
     ap.add_argument("--epsg-utm", type=int, required=True, help="the city's UTM zone, e.g. 32616")
     ap.add_argument("--center", type=float, nargs=2, metavar=("LON", "LAT"), help="default: the extent's centre")
-    ap.add_argument("--zoom", type=float, default=16, help="initial map zoom (default 16)")
+    ap.add_argument("--zoom", type=float, default=16.0, help="initial map zoom (default 16)")
     ap.add_argument("--box", type=float, nargs=4, metavar=("W", "S", "E", "N"),
                     help="use only the tiles entirely inside this box (degrees)")
     ap.add_argument("--exclude", action="append",
