@@ -83,7 +83,7 @@ docker compose up -d --build
 docker compose ps        # api should become "healthy" within a minute
 ```
 
-The first build downloads the PyTorch image (about 10 GB) and takes several minutes.
+The first build downloads the PyTorch image (about 3.3 GB, 10 GB on disk) and takes several minutes.
 
 ### 5. Open the page
 
