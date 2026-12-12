@@ -28,6 +28,7 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 - Without `VITE_GOOGLE_MAPS_KEY`, the Street View panel says "Street View is not configured." instead of calling Google with an empty key.
 - The model scripts take their UTM zone default from `STEWARDS_EPSG_UTM` (32619, Boston, when it is absent); an explicit `--epsg_utm` still wins. They no longer load a `.env` file (since the move its path pointed above the repository root, and the server passes every path as an argument).
 - `export_predictions` (training helpers) writes to a relative `exports` folder by default instead of a developer's absolute path.
+- README rewritten for this fork: Docker quick start, local development, data folder and API reference, troubleshooting, and security notes, including restricting the Google key to the site's address (S16). It fixes the old README's errors: the variable `TRANED_MODEL_OUTPUT` (the server reads `TRAINED_MODEL_OUTPUT`; both are gone now), `cd stewards` (the folder is `sidewalk-stewards`), Python 3.10 (Tile2Net needs 3.11 or newer), and tiles served as `.png` (they are `.jpg`).
 
 ### Fixed
 - A job could hang when a model script wrote a lot to stderr (tqdm progress) while the server read only stdout; stderr now goes to a temporary file.
