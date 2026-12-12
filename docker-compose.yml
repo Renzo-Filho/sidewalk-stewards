@@ -1,0 +1,42 @@
+# Stewards: the page (web) behind a password, and the API (api) on the GPU.
+# Settings come from .env (see .env.example). Start with: docker compose up -d
+name: stewards
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: docker/web/Dockerfile
+      args:
+        VITE_GOOGLE_MAPS_KEY: ${VITE_GOOGLE_MAPS_KEY:-}
+    image: stewards-web
+    environment:
+      BASIC_AUTH_USER: ${BASIC_AUTH_USER:?set BASIC_AUTH_USER in .env}
+      BASIC_AUTH_HASH: ${BASIC_AUTH_HASH:?set BASIC_AUTH_HASH in .env}
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8080}:8080"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api/Dockerfile
+      args:
+        UID: ${STEWARDS_UID:-1000}
+        GID: ${STEWARDS_GID:-1000}
+    image: stewards-api
+    environment:
+      DATA_DIR: /data
+      TRAIN_EPOCHS: ${TRAIN_EPOCHS:-200}
+    volumes:
+      - ${DATA_PATH:-./data}:/data
+    gpus: all
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/api/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    restart: unless-stopped

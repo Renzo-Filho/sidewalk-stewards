@@ -1,0 +1,32 @@
+# Stewards API: FastAPI server and the PyTorch/Tile2Net model scripts.
+# CUDA 13.2 needs NVIDIA driver 595 or newer on the host.
+FROM pytorch/pytorch:2.15.0-cuda13.2-cudnn9-runtime
+
+# OpenCV needs these shared libraries.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+# The base image installs torch into the system Python; pip must be allowed to add to it.
+ENV PIP_BREAK_SYSTEM_PACKAGES=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PYTHONUNBUFFERED=1
+
+# Tile2Net is not on PyPI: install it from a fixed commit. The constraints keep
+# the base image's CUDA build of torch; without them pip may replace it.
+ARG TILE2NET_COMMIT=c737a4e8c8b907ee3c80739673c67140ce95483d
+COPY backend/requirements.txt /tmp/requirements.txt
+RUN pip freeze | grep -E '^torch(vision)?==' > /tmp/constraints.txt \
+    && pip install -c /tmp/constraints.txt -r /tmp/requirements.txt \
+        "tile2net @ https://github.com/VIDA-NYU/tile2net/archive/${TILE2NET_COMMIT}.tar.gz" \
+    && python -c "from tile2net.raster.pednet import PedNet; import torch, cv2, geopandas, rasterio"
+
+# Run as a non-root user whose ids match the owner of the data folder on the host.
+ARG UID=1000
+ARG GID=1000
+RUN groupadd -o -g "$GID" stewards && useradd -o -m -u "$UID" -g "$GID" stewards
+
+WORKDIR /app/backend
+COPY backend/ ./
+ENV DATA_DIR=/data
+USER stewards
+EXPOSE 8001
+CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8001"]

@@ -1,0 +1,42 @@
+# Serves the built page and proxies /api and /tiles to the API container.
+# Plain HTTP: reach it through an SSH tunnel, or put HTTPS in front of it.
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	basic_auth {
+		{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+	}
+
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy strict-origin-when-cross-origin
+		# MapLibre runs its workers from blob: URLs; the basemap comes from Carto;
+		# the Google Maps/Street View allowlist follows Google's CSP guide.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval' blob: https://*.googleapis.com https://*.gstatic.com *.google.com https://*.ggpht.com *.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://*.googleapis.com https://*.gstatic.com *.google.com *.googleusercontent.com https://*.ggpht.com; connect-src 'self' data: blob: https://*.basemaps.cartocdn.com https://*.googleapis.com *.google.com https://*.gstatic.com; font-src 'self' https://fonts.gstatic.com; frame-src *.google.com; worker-src 'self' blob:; child-src blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+		-Server
+	}
+
+	# Matches the API's limit on uploaded GeoJSON.
+	request_body {
+		max_size 50MiB
+	}
+
+	@api path /api/* /tiles/*
+	handle @api {
+		reverse_proxy api:8001 {
+			# The API does not need the page's password.
+			header_up -Authorization
+		}
+	}
+
+	handle {
+		root * /srv
+		file_server
+	}
+}

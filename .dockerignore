@@ -1,0 +1,17 @@
+# Keep data, secrets and build output out of the image build context.
+.git
+.github
+.env
+.env.*
+**/node_modules
+**/dist
+**/__pycache__
+**/.venv
+**/.pytest_cache
+*.zip
+data
+samples
+docs
+backend/tests
+backend/stewards_files
+backend/outputs
