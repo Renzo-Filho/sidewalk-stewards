@@ -11,6 +11,8 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 - API tests (`backend/tests/`, FastAPI `TestClient`, stand-in model scripts) and `backend/requirements-dev.txt`.
 - `.env.example` with the server settings.
 - Front-end unit tests (`npm test`, Node's built-in runner) for the network editor's graph functions; CI runs them.
+- `backend/pipeline/prepare_city.py` prepares a city's data folder from zoom-19 photo tiles and Tile2Net's polygons, network and per-pixel probabilities: display tiles z16 to z19, model tiles, Tile2Net and confidence masks, `polygons.geojson` with suggestions made in the city's UTM zone, `network.geojson`, both measure files and `city.json`. It refuses tiles whose extent overlaps areas given with `--exclude` (for example held-out test areas). `compare_city.py` compares a prepared folder with a reference one.
+- The per-tile measures and confidence masks, whose scripts were not published, rebuilt from their definitions (`backend/pipeline/measures.py`): `n_uncertain` reproduces every Dorchester record exactly; the seven `*_area` measures come from SAM 3 prompted with the field names (`--sam3`) and match the sample to within GPU rounding.
 
 ### Changed
 - The model scripts moved from `backend/stewards_files/boston/stewards_scripts/` to `backend/stewards_scripts/`. The README's data step (`rm -rf backend/stewards_files`) deleted them.
@@ -21,6 +23,8 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 - Saving the network sends the network's `ETag` as `If-Match`; if the network changed elsewhere (412), the page says so and offers to reload.
 - In development, Vite proxies `/api` and `/tiles` to the API on port 8001; the Vite save plugin is gone.
 - Without `VITE_GOOGLE_MAPS_KEY`, the Street View panel says "Street View is not configured." instead of calling Google with an empty key.
+- The model scripts take their UTM zone default from `STEWARDS_EPSG_UTM` (32619, Boston, when it is absent); an explicit `--epsg_utm` still wins. They no longer load a `.env` file (since the move its path pointed above the repository root, and the server passes every path as an argument).
+- `export_predictions` (training helpers) writes to a relative `exports` folder by default instead of a developer's absolute path.
 
 ### Fixed
 - A job could hang when a model script wrote a lot to stderr (tqdm progress) while the server read only stdout; stderr now goes to a temporary file.
