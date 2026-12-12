@@ -26,6 +26,11 @@ RUN groupadd -o -g "$GID" stewards && useradd -o -m -u "$UID" -g "$GID" stewards
 
 WORKDIR /app/backend
 COPY backend/ ./
+# Folders the model scripts write to at run time: Tile2Net caches its imagery
+# coverage index inside its package, and apply_model.py writes its topology
+# project to ./outputs.
+RUN install -d -o stewards -g stewards outputs \
+    "$(python -c 'import os, tile2net; print(os.path.dirname(tile2net.__file__))')/resources"
 ENV DATA_DIR=/data
 USER stewards
 EXPOSE 8001

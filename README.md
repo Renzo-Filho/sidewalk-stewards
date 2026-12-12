@@ -209,6 +209,9 @@ Install the NVIDIA Container Toolkit and restart Docker. Check the driver with `
 **Training or saving fails with `Permission denied`.**
 The API cannot write to the data folder. Set `STEWARDS_UID` and `STEWARDS_GID` to the folder's owner (`stat -c '%u %g' <folder>`), then rebuild: `docker compose up -d --build api`.
 
+**Training or applying a model fails on a machine without internet access.**
+Both need it once per new `api` container: training downloads the ImageNet weights of the model's ResNet-34 encoder from Hugging Face, and applying lets Tile2Net build its index of imagery sources from online map servers.
+
 **A save fails with 412.**
 Someone (or another tab) saved the network after you loaded it. Reload the page to get the current version and repeat your edits. Earlier versions are in `backups/`.
 
