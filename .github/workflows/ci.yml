@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main, stewards-live, lines]
+  pull_request:
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install API test dependencies
+        if: hashFiles('backend/requirements-dev.txt') != ''
+        run: pip install -r backend/requirements-dev.txt
+      - name: Run API tests
+        if: hashFiles('backend/tests/**') != ''
+        run: pytest -q backend/tests
