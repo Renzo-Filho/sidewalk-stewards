@@ -137,6 +137,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     apply_jobs: dict[str, dict] = {}
     gpu_lock = threading.Lock()   # one training or apply job at a time
     data_lock = threading.Lock()  # check-and-replace of the data files
+    applying = threading.Event()  # set while an apply job runs (training never writes the network)
 
     def read_city() -> dict:
         path = data_dir / "city.json"
@@ -238,6 +239,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         def check_and_write() -> None:
             target = data_dir / DATA_FILES["network"]
             with data_lock:
+                # Apply starts from the network as it was; its result would replace this save.
+                if applying.is_set():
+                    raise HTTPException(
+                        status_code=409,
+                        detail="The model is being applied to some tiles; save again when it finishes.",
+                    )
                 current = etag_of(target.read_bytes()) if target.is_file() else None
                 # A proxy that gzips the response (nginx) turns the ETag weak ("W/..."); the
                 # value is still the hash of the file's bytes, so the prefix is ignored.
@@ -363,6 +370,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             print(f"\n[INFERENCE EXCEPTION — job {job_id}]\n{exc}\n")
             apply_jobs[job_id] = {"status": "error", "message": str(exc)}
         finally:
+            applying.clear()
             gpu_lock.release()
 
     @app.post("/api/apply-model")
@@ -379,6 +387,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         env = script_env()
 
         claim_gpu()
+        applying.set()
         job_id = str(uuid.uuid4())
         apply_jobs[job_id] = {"status": "running", "message": ""}
         threading.Thread(target=apply_worker, args=(job_id, tile_ids, model, env), daemon=True).start()

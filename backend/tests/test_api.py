@@ -159,6 +159,9 @@ def test_train_one_job_at_a_time_and_model_naming(client, data_dir, tmp_path, mo
     (data_dir / "models").mkdir()
     (data_dir / "models" / "placeholder.pt").write_text("x")
     assert client.post("/api/apply-model", json={"tileIds": ["1_2"]}).status_code == 409
+    saved = client.post("/api/save-network", content=json.dumps(feature_collection(1)),
+                        headers={"If-Match": client.get("/api/data/network").headers["etag"]})
+    assert saved.status_code == 200  # training never writes the network, so saves go on
 
     gate.touch()
     job = wait_job(client, f"/api/train/status/{job_id}")
@@ -232,6 +235,23 @@ def test_apply_success_replaces_files_after_backup(client, data_dir, with_model,
     assert seen["args"]["original_network"] == str(data_dir / "network.geojson")
     assert seen["STEWARDS_EPSG_UTM"] == "32616"
     assert not list(data_dir.glob(".apply_*"))
+
+
+def test_save_waits_for_apply(client, data_dir, with_model, tmp_path, monkeypatch):
+    gate = tmp_path / "gate"
+    monkeypatch.setenv("FAKE_GATE", str(gate))
+    before = (data_dir / "network.geojson").read_bytes()
+    body = json.dumps(feature_collection(4))
+
+    job_id = client.post("/api/apply-model", json={"tileIds": ["1_2"]}).json()["job_id"]
+    r = client.post("/api/save-network", content=body, headers={"If-Match": etag(before)})
+    assert r.status_code == 409 and "applied" in r.json()["detail"]
+    assert (data_dir / "network.geojson").read_bytes() == before
+
+    gate.touch()
+    assert wait_job(client, f"/api/apply-model/status/{job_id}")["status"] == "done"
+    fresh = client.get("/api/data/network").headers["etag"]
+    assert client.post("/api/save-network", content=body, headers={"If-Match": fresh}).status_code == 200
 
 
 def test_apply_failure_leaves_files_untouched(client, data_dir, with_model, monkeypatch):

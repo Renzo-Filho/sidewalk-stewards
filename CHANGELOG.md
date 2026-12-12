@@ -7,7 +7,7 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 ### Added
 - Continuous integration: the front end is linted and built, and the API tests run, on every push and pull request.
 - The API serves the city's data folder (`DATA_DIR`): `GET /api/health`, `/api/config` (from `city.json`), `/api/data/network` and `/api/data/polygons` (with a strong `ETag`), `/api/data/meta/{name}`, and the display tiles at `/tiles/{z}/{x}/{y}.jpg`, so the separate tile server is no longer needed.
-- `POST /api/save-network` moved from the Vite dev server into the API, so production builds can save. It needs `If-Match` (428 without it), answers 412 when the network changed since it was loaded, limits the body to 50 MB (413), writes atomically and keeps the previous file in `DATA_DIR/backups/`.
+- `POST /api/save-network` moved from the Vite dev server into the API, so production builds can save. It needs `If-Match` (428 without it), answers 412 when the network changed since it was loaded, limits the body to 50 MB (413), answers 409 while the model is being applied (apply would replace the save), writes atomically and keeps the previous file in `DATA_DIR/backups/`.
 - API tests (`backend/tests/`, FastAPI `TestClient`, stand-in model scripts) and `backend/requirements-dev.txt`.
 - `.env.example` with the server settings.
 
