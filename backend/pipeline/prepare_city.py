@@ -247,7 +247,8 @@ def prepare(args):
     (out / "meta" / "README.json").write_text(json.dumps(notes, indent=1) + "\n")
     w, s, e, n = (round(v, 6) for v in box)
     city = {"name": args.name, "center": args.center or [round((w + e) / 2, 6), round((s + n) / 2, 6)],
-            "zoom": args.zoom, "epsg_utm": args.epsg_utm, "bbox": [w, s, e, n]}
+            "zoom": int(args.zoom) if args.zoom.is_integer() else args.zoom, "epsg_utm": args.epsg_utm,
+            "bbox": [w, s, e, n]}
     (out / "city.json").write_text(json.dumps(city, indent=2) + "\n")
 
     counts = {d: sum(1 for p in (out / d).rglob("*") if p.is_file()) for d in
@@ -266,7 +267,7 @@ def prepare(args):
 N_UNCERTAIN_NOTE = ("pixels of the zoom-19 confidence mask below 128 (Tile2Net's top class probability < 0.502); "
                     "parents: mean over children with imagery. Reproduces the Dorchester sample exactly.")
 SAM_NOTE = ("share of the zoom-19 tile covered by SAM 3 masks for the prompt '{prompt}' (thresholds 0.5), "
-            "4 decimals; parents: mean over children. Reproduces the Dorchester sample to within GPU rounding.")
+            "4 decimals; parents: mean over children. Matches the Dorchester sample closely (correlation >= 0.996).")
 NO_SAM_NOTE = "null: needs SAM 3 (prepare_city --sam3 MODEL_DIR); not computed for this city"
 
 

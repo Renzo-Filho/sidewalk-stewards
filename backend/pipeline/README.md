@@ -66,4 +66,6 @@ V-B), Tile2Net's code and the files themselves:
   instances at 256 x 256, rounded to 4 decimals per zoom-19 tile; parents take the mean.
 
 The check on Dorchester (`compare_city.py`, results in the pull request) reproduces `n_uncertain` exactly in every
-record and the SAM measures to within GPU rounding.
+record. The SAM measures match closely: correlation at least 0.996 per measure and median difference below
+0.0001; where they differ, a SAM instance near the 0.5 score threshold was kept in one run and not the other
+(largest difference 0.068 of a zoom-18 tile).

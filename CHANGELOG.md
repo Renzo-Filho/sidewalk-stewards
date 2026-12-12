@@ -12,7 +12,7 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 - `.env.example` with the server settings.
 - Front-end unit tests (`npm test`, Node's built-in runner) for the network editor's graph functions; CI runs them.
 - `backend/pipeline/prepare_city.py` prepares a city's data folder from zoom-19 photo tiles and Tile2Net's polygons, network and per-pixel probabilities: display tiles z16 to z19, model tiles, Tile2Net and confidence masks, `polygons.geojson` with suggestions made in the city's UTM zone, `network.geojson`, both measure files and `city.json`. It refuses tiles whose extent overlaps areas given with `--exclude` (for example held-out test areas). `compare_city.py` compares a prepared folder with a reference one.
-- The per-tile measures and confidence masks, whose scripts were not published, rebuilt from their definitions (`backend/pipeline/measures.py`): `n_uncertain` reproduces every Dorchester record exactly; the seven `*_area` measures come from SAM 3 prompted with the field names (`--sam3`) and match the sample to within GPU rounding.
+- The per-tile measures and confidence masks, whose scripts were not published, rebuilt from their definitions (`backend/pipeline/measures.py`): `n_uncertain` reproduces every Dorchester record exactly; the seven `*_area` measures come from SAM 3 prompted with the field names (`--sam3`) and match the sample closely (correlation at least 0.996 per measure, median difference below 0.0001; a SAM instance near the score threshold now and then differs).
 
 ### Changed
 - The model scripts moved from `backend/stewards_files/boston/stewards_scripts/` to `backend/stewards_scripts/`. The README's data step (`rm -rf backend/stewards_files`) deleted them.

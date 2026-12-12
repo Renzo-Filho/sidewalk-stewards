@@ -15,10 +15,12 @@ import measures  # noqa: E402
 
 
 def agreement(a, b):
-    """(share exactly equal, median absolute difference, correlation) of two equal-length sequences."""
+    """(share equal to 1e-9, median and max absolute difference, correlation) of two equal-length sequences.
+    The tolerance only absorbs floating-point summation order in the means."""
     a, b = np.asarray(a, float), np.asarray(b, float)
+    d = np.abs(a - b)
     corr = float(np.corrcoef(a, b)[0, 1]) if a.std() and b.std() else float("nan")
-    return float((a == b).mean()), float(np.median(np.abs(a - b))), corr
+    return float((d <= 1e-9).mean()), float(np.median(d)), float(d.max()), corr
 
 
 def compare_meta(ours, ref):
@@ -34,8 +36,9 @@ def compare_meta(ours, ref):
             if any(a[t].get(f) is None for t in common):
                 rows.append((f"{name}.{f}", "not computed (null)"))
                 continue
-            eq, mad, corr = agreement([a[t][f] for t in common], [b[t][f] for t in common])
-            rows.append((f"{name}.{f}", f"exactly equal {eq:.4f}, median |diff| {mad:.4g}, correlation {corr:.6f}"))
+            eq, mad, mx, corr = agreement([a[t][f] for t in common], [b[t][f] for t in common])
+            rows.append((f"{name}.{f}", f"equal {eq:.4f}, median |diff| {mad:.3g}, max |diff| {mx:.3g}, "
+                                        f"correlation {corr:.6f}"))
     return rows
 
 
@@ -79,8 +82,8 @@ def compare_suggestions(ours, ref):
                                  f"suggestions in {len(a)} tiles; reference {sum(v[0] for v in b.values())} + "
                                  f"{sum(v[1] for v in b.values())} in {len(b)} tiles")]
     for i, what in ((0, "Tile2Net polygons per tile"), (1, "suggestions per tile")):
-        eq, mad, corr = agreement([a[t][i] for t in common], [b[t][i] for t in common])
-        rows.append((what, f"exactly equal {eq:.4f}, median |diff| {mad:.4g}, correlation {corr:.6f}"))
+        eq, mad, mx, corr = agreement([a[t][i] for t in common], [b[t][i] for t in common])
+        rows.append((what, f"equal {eq:.4f}, median |diff| {mad:.3g}, max |diff| {mx:.3g}, correlation {corr:.6f}"))
     return rows
 
 

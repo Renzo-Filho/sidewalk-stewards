@@ -11,7 +11,8 @@ Rebuilt from the Dorchester sample (see README.md, "How the measures were rebuil
 - The seven *_area fields are the share of the tile covered by SAM masks of the error typology's categories
   (paper, section V-B). SAM 3 (facebook/sam3) prompted with the field's name ("paved plaza surface", ...), instance
   and mask thresholds 0.5, the union of the instance masks at 256 x 256, rounded to 4 decimals, reproduces the
-  sample to within GPU rounding. Without the SAM 3 weights they are written as null.
+  sample closely (correlation >= 0.996, median difference < 0.0001; instances near the score threshold can flip).
+  Without the SAM 3 weights they are written as null.
 """
 from collections import defaultdict
 
