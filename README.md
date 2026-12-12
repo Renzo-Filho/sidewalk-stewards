@@ -143,7 +143,7 @@ Open <http://localhost:5173>. Vite passes `/api` and `/tiles` to the API on port
 Before a pull request, run what CI runs:
 
 ```bash
-npm run lint && npm run build
+npm test && npm run lint && npm run build
 pip install -r backend/requirements-dev.txt && pytest -q backend/tests
 ```
 
@@ -213,7 +213,7 @@ The API cannot write to the data folder. Set `STEWARDS_UID` and `STEWARDS_GID` t
 Both need it once per new `api` container: training downloads the ImageNet weights of the model's ResNet-34 encoder from Hugging Face, and applying lets Tile2Net build its index of imagery sources from online map servers.
 
 **A save fails with 412.**
-Someone (or another tab) saved the network after you loaded it. Reload the page to get the current version and repeat your edits. Earlier versions are in `backups/`.
+Someone (or another tab) saved the network after you loaded it. The page offers to reload the current version; repeat your edits on it. Earlier versions are in `backups/`.
 
 **A save fails with 413.**
 The network is larger than 50 MiB, the limit of both the web server and the API.
