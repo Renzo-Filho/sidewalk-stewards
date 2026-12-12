@@ -1,8 +1,7 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useMap } from "../hooks/useMap";
 import { useHeatmap } from "../hooks/useHeatmap";
 import { useNetworkEditor } from "../hooks/useNetworkEditor";
-import { useNetworkData } from "../hooks/useNetworkData";
 import { useStreetView } from "../hooks/useStreetView";
 import { NetworkEditorMenu } from "./NetworkEditorMenu";
 import { StreetViewPanel } from "./StreetViewPanel";
@@ -22,14 +21,10 @@ function TileSelectorOverlay({ mapRef, selectedTiles, previewTiles, brushActive 
 
   useEffect(() => {
     const map = mapRef.current;
+    if (!map) return;
     const allTiles = brushActive
       ? new Set([...selectedTiles, ...previewTiles])
       : selectedTiles;
-
-    if (!map || allTiles.size === 0) {
-      setPositions([]);
-      return;
-    }
 
     const reproject = () => {
       const pts = [];
@@ -48,6 +43,7 @@ function TileSelectorOverlay({ mapRef, selectedTiles, previewTiles, brushActive 
     };
 
     reproject();
+    if (allTiles.size === 0) return;
     map.on("move", reproject);
     map.on("zoom", reproject);
     return () => {
@@ -98,6 +94,10 @@ function TileSelectorOverlay({ mapRef, selectedTiles, previewTiles, brushActive 
 
 
 export function MapView({
+  center,
+  zoom,
+  networkData,
+  reloadNetwork,
   meta2x2,
   sortKey,
   filterIds   = null,
@@ -108,12 +108,11 @@ export function MapView({
   onToggleDraw,
   children,
 }) {
-  const { mapContainerRef, mapRef, bounds, mapZoom, flyToTile, fitToTile } = useMap();
+  const { mapContainerRef, mapRef, mapReady, bounds, mapZoom, flyToTile, fitToTile } = useMap(center, zoom);
   const [heatmapOn, setHeatmapOn] = useState(true);
 
   const valueRange = useHeatmap(mapRef, meta2x2, sortKey, heatmapOn && mapZoom < 16, filterIds);
 
-  const { data: networkData, reload: reloadNetwork } = useNetworkData();
   const { contextMenu, setContextMenu, splitEdge, deleteNode, saveNetwork, dirty, saving } =
     useNetworkEditor(mapRef, networkData);
 
@@ -121,8 +120,7 @@ export function MapView({
     useStreetView(mapRef, mapZoom, brushActive);
 
   const handleSave = async () => {
-    await saveNetwork();
-    reloadNetwork();
+    if (await saveNetwork()) reloadNetwork();
   };
 
   const isMicro = mapZoom >= MICRO_ZOOM;
@@ -193,7 +191,7 @@ export function MapView({
         <StreetViewPanel panel={svPanel} onClose={closeSV} onPanoChange={onPanoChange} />
       </div>
 
-      {children({ bounds, mapZoom, flyToTile, fitToTile, networkData, mapRef, reloadNetwork, dirty, saving, handleSave })}
+      {mapReady && children({ bounds, mapZoom, flyToTile, fitToTile, mapRef, dirty, saving, handleSave })}
     </>
   );
 }

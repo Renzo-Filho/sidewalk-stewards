@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 const SOURCE_ID = "selected-suggestions-source";
 const FILL_ID   = "selected-suggestions-fill";
@@ -7,7 +7,7 @@ const LINE_ID   = "selected-suggestions-line";
 export function useSelectedSuggestionsLayer(mapRef, selectedFeatures, viewLevel) {
   const addedRef  = useRef(false);
   const latestRef = useRef({ selectedFeatures, viewLevel });
-  latestRef.current = { selectedFeatures, viewLevel };
+  useLayoutEffect(() => { latestRef.current = { selectedFeatures, viewLevel }; });
 
   useEffect(() => {
     const map = mapRef.current;
@@ -52,8 +52,8 @@ export function useSelectedSuggestionsLayer(mapRef, selectedFeatures, viewLevel)
     else map.once("load", setup);
 
     return () => {
-      const m = mapRef.current;
-      if (!m || !addedRef.current) return;
+      const m = map;
+      if (!addedRef.current) return;
       try {
         if (m.getLayer(LINE_ID))    m.removeLayer(LINE_ID);
         if (m.getLayer(FILL_ID))    m.removeLayer(FILL_ID);

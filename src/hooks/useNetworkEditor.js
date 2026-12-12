@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
+import { parseNetwork, edgeCoords, splitEdge as splitNetEdge, joinNodes, deleteNode as deleteNetNode, exportToGeoJSON } from "../utils/networkModel";
+import { postNetwork } from "./useNetworkData";
 
 const EDGE_SOURCE = "editor-edges-source";
 const EDGE_LAYER  = "editor-edges-layer";
@@ -7,42 +9,6 @@ const NODE_SOURCE = "editor-nodes-source";
 const NODE_LAYER  = "editor-nodes-layer";
 const MESO_ZOOM   = 16;
 const MICRO_ZOOM = 18.5;
-
-function parseNetwork(geojson) {
-  const byKey = new Map();
-  const edges = new Map();
-  const nodeEdgeIndex = new Map();
-  let nc = 0, ec = 0;
-
-  const getNode = (lng, lat) => {
-    const key = `${lng.toFixed(6)},${lat.toFixed(6)}`;
-    if (!byKey.has(key)) {
-      const id = `n${nc++}`;
-      byKey.set(key, { id, lng, lat });
-    }
-    return byKey.get(key).id;
-  };
-
-  for (const f of geojson?.features ?? []) {
-    const rings =
-      f.geometry.type === "LineString"
-        ? [f.geometry.coordinates]
-        : f.geometry.coordinates;
-    for (const ring of rings) {
-      const nodeIds = ring.map(([lng, lat]) => getNode(lng, lat));
-      if (nodeIds.length < 2) continue;
-      const id = `e${ec++}`;
-      edges.set(id, { id, nodeIds });
-      for (const nid of nodeIds) {
-        if (!nodeEdgeIndex.has(nid)) nodeEdgeIndex.set(nid, new Set());
-        nodeEdgeIndex.get(nid).add(id);
-      }
-    }
-  }
-
-  const nodes = new Map([...byKey.values()].map((n) => [n.id, n]));
-  return { nodes, edges, nodeEdgeIndex };
-}
 
 function buildCaches({ nodes, edges }) {
   const nodeFeatMap = new Map();
@@ -64,7 +30,7 @@ function buildCaches({ nodes, edges }) {
   const edgeFC = {
     type: "FeatureCollection",
     features: [...edges.values()].flatMap((e) => {
-      const coords = e.nodeIds.map((id) => nodes.get(id)).filter(Boolean).map((n) => [n.lng, n.lat]);
+      const coords = edgeCoords(nodes, e);
       if (coords.length < 2) return [];
       const f = {
         type: "Feature",
@@ -77,37 +43,6 @@ function buildCaches({ nodes, edges }) {
   };
 
   return { nodeFC, edgeFC, nodeFeatMap, edgeFeatMap };
-}
-
-
-function closestSegmentIdx(nodeIds, nodes, lng, lat) {
-  let best = 0, bestD = Infinity;
-  for (let i = 0; i < nodeIds.length - 1; i++) {
-    const a = nodes.get(nodeIds[i]);
-    const b = nodes.get(nodeIds[i + 1]);
-    if (!a || !b) continue;
-    const d = ((a.lng + b.lng) / 2 - lng) ** 2 + ((a.lat + b.lat) / 2 - lat) ** 2;
-    if (d < bestD) { bestD = d; best = i; }
-  }
-  return best;
-}
-
-
-function exportToGeoJSON({ nodes, edges }) {
-  const features = [];
-  for (const edge of edges.values()) {
-    const coords = edge.nodeIds
-      .map((id) => nodes.get(id))
-      .filter(Boolean)
-      .map((n) => [n.lng, n.lat]);
-    if (coords.length < 2) continue;
-    features.push({
-      type: "Feature",
-      properties: {},
-      geometry: { type: "LineString", coordinates: coords },
-    });
-  }
-  return { type: "FeatureCollection", features };
 }
 
 
@@ -141,24 +76,29 @@ export function useNetworkEditor(mapRef, networkData) {
 
   const markDirty = () => setDirty(true);
 
+  // Returns true when the caller should reload the network from the server.
   const saveNetwork = useCallback(async () => {
     const geojson = exportToGeoJSON(netRef.current);
     setSaving(true);
     try {
-      const res = await fetch("/api/save-network", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(geojson),
-      });
+      const res = await postNetwork(geojson);
+      if (res.status === 412) {
+        return confirm(
+          "The network was changed elsewhere since it was loaded, so it was not saved.\n\n" +
+          "Reload it now? Your unsaved edits will be lost."
+        );
+      }
       if (!res.ok) {
         const text = await res.text();
         throw new Error(`Save failed (${res.status}): ${text}`);
       }
       setDirty(false);
       console.log("Network saved successfully");
+      return true;
     } catch (err) {
       console.error("Failed to save network:", err);
       alert(`Failed to save network: ${err.message}`);
+      return false;
     } finally {
       setSaving(false);
     }
@@ -241,20 +181,10 @@ export function useNetworkEditor(mapRef, networkData) {
           }
         }
 
-        const toId = target.properties.id;
-        const newEId = `e_conn_${Date.now()}`;
-        const newEdge = { id: newEId, nodeIds: [fromId, toId] };
-        netRef.current.edges.set(newEId, newEdge);
-        for (const nid of [fromId, toId]) {
-          if (!netRef.current.nodeEdgeIndex.has(nid)) netRef.current.nodeEdgeIndex.set(nid, new Set());
-          netRef.current.nodeEdgeIndex.get(nid).add(newEId);
-        }
-        const coords = [fromId, toId]
-          .map((id) => netRef.current.nodes.get(id))
-          .filter(Boolean)
-          .map((n) => [n.lng, n.lat]);
-        const newFeat = { type: "Feature", properties: { id: newEId }, geometry: { type: "LineString", coordinates: coords } };
-        cacheRef.current.edgeFeatMap.set(newEId, newFeat);
+        const newEdge = joinNodes(netRef.current, fromId, target.properties.id);
+        const coords = edgeCoords(netRef.current.nodes, newEdge);
+        const newFeat = { type: "Feature", properties: { id: newEdge.id }, geometry: { type: "LineString", coordinates: coords } };
+        cacheRef.current.edgeFeatMap.set(newEdge.id, newFeat);
         cacheRef.current.edgeFC.features.push(newFeat);
       }
 
@@ -382,42 +312,21 @@ export function useNetworkEditor(mapRef, networkData) {
   }, [mapRef]);
 
   const splitEdge = (edgeId, lng, lat) => {
-    const { nodes, edges, nodeEdgeIndex } = netRef.current;
     const { edgeFeatMap, edgeFC, nodeFeatMap, nodeFC } = cacheRef.current;
-    const edge = edges.get(edgeId);
-    if (!edge) return;
+    const result = splitNetEdge(netRef.current, edgeId, lng, lat);
+    if (!result) return;
+    const { node, edges: halves } = result;
 
-    const idx = closestSegmentIdx(edge.nodeIds, nodes, lng, lat);
-    const ts = Date.now();
-    const newNodeId = `n_split_${ts}`;
-    const newNode = { id: newNodeId, lng, lat };
-    nodes.set(newNodeId, newNode);
-
-    const newNodeFeat = { type: "Feature", properties: { id: newNodeId }, geometry: { type: "Point", coordinates: [lng, lat] } };
-    nodeFeatMap.set(newNodeId, newNodeFeat);
+    const newNodeFeat = { type: "Feature", properties: { id: node.id }, geometry: { type: "Point", coordinates: [lng, lat] } };
+    nodeFeatMap.set(node.id, newNodeFeat);
     nodeFC.features.push(newNodeFeat);
-
-    const eA = { id: `e_${ts}a`, nodeIds: [...edge.nodeIds.slice(0, idx + 1), newNodeId] };
-    const eB = { id: `e_${ts}b`, nodeIds: [newNodeId, ...edge.nodeIds.slice(idx + 1)] };
-    edges.delete(edgeId);
-    edges.set(eA.id, eA);
-    edges.set(eB.id, eB);
-
-    for (const nid of edge.nodeIds) nodeEdgeIndex.get(nid)?.delete(edgeId);
-    nodeEdgeIndex.set(newNodeId, new Set([eA.id, eB.id]));
-    for (const e of [eA, eB]) {
-      for (const nid of e.nodeIds) {
-        if (!nodeEdgeIndex.has(nid)) nodeEdgeIndex.set(nid, new Set());
-        nodeEdgeIndex.get(nid).add(e.id);
-      }
-    }
 
     const oldFeatIdx = edgeFC.features.findIndex((f) => f.properties.id === edgeId);
     if (oldFeatIdx !== -1) edgeFC.features.splice(oldFeatIdx, 1);
     edgeFeatMap.delete(edgeId);
 
-    for (const e of [eA, eB]) {
-      const coords = e.nodeIds.map((id) => nodes.get(id)).filter(Boolean).map((n) => [n.lng, n.lat]);
+    for (const e of halves) {
+      const coords = edgeCoords(netRef.current.nodes, e);
       const f = { type: "Feature", properties: { id: e.id }, geometry: { type: "LineString", coordinates: coords } };
       edgeFeatMap.set(e.id, f);
       edgeFC.features.push(f);
@@ -433,23 +342,14 @@ export function useNetworkEditor(mapRef, networkData) {
   };
 
   const deleteNode = (nodeId) => {
-    const { nodes, edges, nodeEdgeIndex } = netRef.current;
     const { nodeFeatMap, nodeFC, edgeFeatMap, edgeFC } = cacheRef.current;
 
-    const connectedEdgeIds = new Set(nodeEdgeIndex.get(nodeId) ?? []);
-    for (const eid of connectedEdgeIds) {
-      edges.delete(eid);
+    for (const eid of deleteNetNode(netRef.current, nodeId)) {
       edgeFeatMap.delete(eid);
       const idx = edgeFC.features.findIndex((f) => f.properties.id === eid);
       if (idx !== -1) edgeFC.features.splice(idx, 1);
     }
 
-    for (const [nid, edgeSet] of nodeEdgeIndex) {
-      for (const eid of connectedEdgeIds) edgeSet.delete(eid);
-    }
-
-    nodes.delete(nodeId);
-    nodeEdgeIndex.delete(nodeId);
     nodeFeatMap.delete(nodeId);
     const nIdx = nodeFC.features.findIndex((f) => f.properties.id === nodeId);
     if (nIdx !== -1) nodeFC.features.splice(nIdx, 1);

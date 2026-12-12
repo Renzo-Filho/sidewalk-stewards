@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import { tileToLngLatBounds } from "../utils/tileUtils";
 
@@ -21,21 +21,24 @@ const MAP_STYLE = {
   layers: [{ id: "carto", type: "raster", source: "carto" }],
 };
 
-export function useMap() {
+// center and zoom come from the city settings (GET /api/config).
+export function useMap(center, zoom) {
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
 
   const [bounds, setBounds] = useState(null);
-  const [mapZoom, setMapZoom] = useState(12);
+  const [mapZoom, setMapZoom] = useState(zoom);
+  const [mapReady, setMapReady] = useState(false);
 
-  useEffect(() => {
+  // A layout effect, so the map exists before any effect that adds layers to it runs.
+  useLayoutEffect(() => {
     if (mapRef.current) return;
 
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
       style: MAP_STYLE,
-      center: [-71.06, 42.3], // Dorchester / Boston area
-      zoom: 13,
+      center,
+      zoom,
     });
 
     map.addControl(new maplibregl.NavigationControl(), "top-right");
@@ -79,12 +82,16 @@ export function useMap() {
     map.on("zoomend", syncState);
 
     mapRef.current = map;
+    // Signals MapView to mount its children (the layer hooks) now, synchronously,
+    // after its own map effects, so the layers stack in the same order as before.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the map is an external object; this state only marks it as created
+    setMapReady(true);
 
     return () => {
       map.remove();
       mapRef.current = null;
     };
-  }, []);
+  }, [center, zoom]);
 
   const flyToTile = (tile) => {
     const map = mapRef.current;
@@ -109,5 +116,5 @@ export function useMap() {
     });
   };
 
-  return { mapContainerRef, mapRef, bounds, mapZoom, flyToTile, fitToTile };
+  return { mapContainerRef, mapRef, mapReady, bounds, mapZoom, flyToTile, fitToTile };
 }

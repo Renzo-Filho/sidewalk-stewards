@@ -18,9 +18,9 @@ export function useSuggestions() {
   const [suggestions, setSuggestions] = useState(cachedSuggestions);
 
   const load = useCallback(() => {
-    return fetch(`/polygons.geojson?t=${Date.now()}`)
+    return fetch("/api/data/polygons", { cache: "no-store" })
       .then((r) => {
-        if (!r.ok) throw new Error(`Failed to fetch polygons.geojson: ${r.status}`);
+        if (!r.ok) throw new Error(`Failed to fetch the polygons: ${r.status}`);
         return r.json();
       })
       .then((fc) => {
@@ -32,11 +32,7 @@ export function useSuggestions() {
   }, []);
 
   useEffect(() => {
-    if (cachedSuggestions) {
-      setSuggestions(cachedSuggestions);
-      return;
-    }
-    load();
+    if (!cachedSuggestions) load();
   }, [load]);
 
   const reload = useCallback(() => {

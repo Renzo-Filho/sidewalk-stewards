@@ -1,6 +1,6 @@
-import { useState, useRef, useCallback, useMemo, useEffect } from "react";
+import { useState, useRef, useCallback, useMemo, useEffect, useLayoutEffect } from "react";
 
-export const PCP_AXES = [
+const PCP_AXES = [
   { key: "paved_plaza_surface_area",      label: "Paved Plaza" },
   { key: "isolated_walkway_area",         label: "Walkway" },
   { key: "meandering_sidewalk_area",      label: "Meandering" },
@@ -43,10 +43,12 @@ export function ParallelCoordinateChart({ data, visibleIds, sortKey, onSortChang
   const [brushes, setBrushes]     = useState({});
   const [liveBrush, setLiveBrush] = useState(null);
   const liveBrushRef              = useRef(null);
-  liveBrushRef.current            = liveBrush;
   const dragRef                   = useRef(null);
   const onFilterRef               = useRef(onFilterChange);
-  onFilterRef.current             = onFilterChange;
+  useLayoutEffect(() => {
+    liveBrushRef.current = liveBrush;
+    onFilterRef.current  = onFilterChange;
+  });
 
   const visibleData = useMemo(() => {
     if (!visibleIds || visibleIds.size === 0) return data;

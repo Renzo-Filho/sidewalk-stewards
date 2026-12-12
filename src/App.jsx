@@ -1,7 +1,7 @@
-import { useState, useMemo, useEffect, useCallback, useRef } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { MapView } from "./components/Map";
-import { useMetadata } from "./hooks/useMetadata";
-import { useValidMeta } from "./hooks/useValidMeta";
+import { useMetadata, fetchJson } from "./hooks/useMetadata";
+import { useNetworkData } from "./hooks/useNetworkData";
 import { useTiles } from "./hooks/useTiles";
 import { useTileBorders } from "./hooks/useTileBorders";
 import { useSuggestions } from "./hooks/useSuggestions";
@@ -134,11 +134,19 @@ function dominantTile(tiles, bounds) {
 }
 
 export default function App() {
+  const [config,      setConfig]      = useState(null);
+  const [configError, setConfigError] = useState(null);
+  useEffect(() => {
+    fetchJson("/api/config")
+      .then(setConfig)
+      .catch((err) => setConfigError(err.message));
+  }, []);
+
   const [sortKey,        setSortKey]        = useState("n_uncertain");
   const [macroFilterIds, setMacroFilterIds] = useState(null);
   const { meta8x8, meta2x2 } = useMetadata();
-  const { validMeta8x8, validating } = useValidMeta(meta8x8);
   const { suggestions, reload: reloadSuggestions } = useSuggestions();
+  const { data: networkData, reload: reloadNetwork } = useNetworkData();
 
   const [selectedKeys,      setSelectedKeys]      = useState(new Set());
   const [editedSuggestions, setEditedSuggestions] = useState(new Map());
@@ -168,18 +176,15 @@ export default function App() {
     return m;
   }, [selectedKeys, resolveFeature]);
 
-  const reloadNetworkRef = useRef(null);
-
   const handleInferenceDone = useCallback(() => {
-    reloadNetworkRef.current?.();
+    reloadNetwork();
     reloadSuggestions();
-  }, [reloadSuggestions]);
+  }, [reloadNetwork, reloadSuggestions]);
 
   const tileSelector = useTileSelector({ onDone: handleInferenceDone });
 
   const [trainingPhase,    setTrainingPhase]    = useState("idle");
   const [trainingJobId,    setTrainingJobId]    = useState(null);
-  const [trainingMessage,  setTrainingMessage]  = useState("");
   const [trainingProgress, setTrainingProgress] = useState({ epoch: 0, total: 200 });
 
   const handleTrainClick   = useCallback(() => setTrainingPhase("confirming"), []);
@@ -187,7 +192,6 @@ export default function App() {
   const handleTrainDismiss = useCallback(() => {
     setTrainingPhase("idle");
     setTrainingJobId(null);
-    setTrainingMessage("");
     setTrainingProgress({ epoch: 0, total: 200 });
   }, []);
 
@@ -207,8 +211,8 @@ export default function App() {
       setSelectedKeys(new Set());
       setEditedSuggestions(new Map());
     } catch (err) {
+      console.error("Failed to start training:", err);
       setTrainingPhase("error");
-      setTrainingMessage(err.message);
     }
   }, [selectedFeatures]);
 
@@ -225,11 +229,10 @@ export default function App() {
         if (status === "done") {
           clearInterval(id);
           setTrainingPhase("done");
-          setTrainingMessage(message ?? "");
         } else if (status === "error") {
           clearInterval(id);
           setTrainingPhase("error");
-          setTrainingMessage(message ?? "Unknown error.");
+          console.error("Training failed:", message ?? "Unknown error.");
         }
       } catch { /* transient — keep polling */ }
     }, 3000);
@@ -258,7 +261,17 @@ export default function App() {
         </div>
       )}
 
-      <MapView
+      {configError && (
+        <div style={{ margin: "auto", color: "#b91c1c" }}>
+          Could not load the city settings: {configError}
+        </div>
+      )}
+
+      {config && <MapView
+        center={config.center}
+        zoom={config.zoom}
+        networkData={networkData}
+        reloadNetwork={reloadNetwork}
         meta2x2={meta2x2}
         sortKey={sortKey}
         filterIds={macroFilterIds}
@@ -268,279 +281,311 @@ export default function App() {
         isDrawing={isDrawing}
         onToggleDraw={() => setIsDrawing((v) => !v)}
       >
-        {({ bounds, mapZoom, flyToTile, fitToTile, networkData, mapRef, reloadNetwork, dirty, saving, handleSave }) => {
-          reloadNetworkRef.current = reloadNetwork;
+        {(mapProps) => (
+          <Workspace
+            {...mapProps}
+            networkData={networkData}
+            meta8x8={meta8x8}
+            meta2x2={meta2x2}
+            sortKey={sortKey}
+            setSortKey={setSortKey}
+            macroFilterIds={macroFilterIds}
+            setMacroFilterIds={setMacroFilterIds}
+            tileSelector={tileSelector}
+            suggestions={suggestions}
+            selectedKeys={selectedKeys}
+            setSelectedKeys={setSelectedKeys}
+            editedSuggestions={editedSuggestions}
+            setEditedSuggestions={setEditedSuggestions}
+            selectedFeatures={selectedFeatures}
+            editingFeaturesMap={editingFeaturesMap}
+            isDrawing={isDrawing}
+            setIsDrawing={setIsDrawing}
+            trainingPhase={trainingPhase}
+            trainingProgress={trainingProgress}
+            handleTrainClick={handleTrainClick}
+            handleTrainDismiss={handleTrainDismiss}
+          />
+        )}
+      </MapView>}
+    </div>
+  );
+}
 
-          const { tiles, viewportTileIds, activeMeta, activeMetaById, viewLevel } = useTiles({
-            bounds, mapZoom,
-            meta8x8: validMeta8x8,
-            meta2x2, sortKey,
-            filteredIds: macroFilterIds,
-          });
+// The right pane and the map layers that depend on the view. MapView renders it
+// with its render props once the map exists, so its hooks run after MapView's.
+function Workspace({
+  bounds, mapZoom, flyToTile, fitToTile, mapRef, dirty, saving, handleSave,
+  networkData, meta8x8, meta2x2, sortKey, setSortKey, macroFilterIds, setMacroFilterIds,
+  tileSelector, suggestions, selectedKeys, setSelectedKeys,
+  editedSuggestions, setEditedSuggestions, selectedFeatures, editingFeaturesMap,
+  isDrawing, setIsDrawing,
+  trainingPhase, trainingProgress, handleTrainClick, handleTrainDismiss,
+}) {
+  const { tiles, viewportTileIds, activeMeta, activeMetaById, viewLevel } = useTiles({
+    bounds, mapZoom,
+    meta8x8,
+    meta2x2, sortKey,
+    filteredIds: macroFilterIds,
+  });
 
-          const focusTile =
-            viewLevel === "micro" && tiles.length > 0
-              ? dominantTile(tiles, bounds)
-              : null;
+  const focusTile =
+    viewLevel === "micro" && tiles.length > 0
+      ? dominantTile(tiles, bounds)
+      : null;
 
-          const toggleSuggestion = useCallback((tileId, nSuggestion) => {
-            setSelectedKeys((prev) => {
-              const key = `${tileId}:${nSuggestion}`;
-              const next = new Set(prev);
-              if (next.has(key)) next.delete(key);
-              else next.add(key);
-              return next;
-            });
-          }, []);
+  const toggleSuggestion = useCallback((tileId, nSuggestion) => {
+    setSelectedKeys((prev) => {
+      const key = `${tileId}:${nSuggestion}`;
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, [setSelectedKeys]);
 
-          useTileBorders(mapRef, tiles, focusTile);
+  useTileBorders(mapRef, tiles, focusTile);
 
-          useTileSelectorLayer(mapRef, {
-            brushActive:      tileSelector.brushActive,
-            geojson:          tileSelector.geojson,
-            toggleTile:       tileSelector.toggleTile,
-            addTilesInBounds: tileSelector.addTilesInBounds,
-            setPreviewTiles:  tileSelector.setPreviewTiles,
-            dragStart:        tileSelector.dragStart,
-            isDragging:       tileSelector.isDragging,
-            enabled:          viewLevel !== "macro",
-          });
+  useTileSelectorLayer(mapRef, {
+    brushActive:      tileSelector.brushActive,
+    geojson:          tileSelector.geojson,
+    toggleTile:       tileSelector.toggleTile,
+    addTilesInBounds: tileSelector.addTilesInBounds,
+    setPreviewTiles:  tileSelector.setPreviewTiles,
+    dragStart:        tileSelector.dragStart,
+    isDragging:       tileSelector.isDragging,
+    enabled:          viewLevel !== "macro",
+  });
 
-          const focusTileSuggestions = focusTile
-            ? (suggestions?.get(focusTile.id) ?? null)
-            : null;
+  const focusTileSuggestions = focusTile
+    ? (suggestions?.get(focusTile.id) ?? null)
+    : null;
 
-          useSuggestionLayer(mapRef, focusTileSuggestions?.get(0) ?? null, viewLevel);
-          useSelectedSuggestionsLayer(mapRef, selectedFeatures, viewLevel);
+  useSuggestionLayer(mapRef, focusTileSuggestions?.get(0) ?? null, viewLevel);
+  useSelectedSuggestionsLayer(mapRef, selectedFeatures, viewLevel);
 
-          const handleEditCommit = useCallback((key, updatedFeature) => {
-            setEditedSuggestions((prev) => new Map(prev).set(key, updatedFeature));
-          }, []);
+  const handleEditCommit = useCallback((key, updatedFeature) => {
+    setEditedSuggestions((prev) => new Map(prev).set(key, updatedFeature));
+  }, [setEditedSuggestions]);
 
-          useSuggestionEditor(
-            mapRef,
-            viewLevel === "micro" ? editingFeaturesMap : new Map(),
-            handleEditCommit,
-          );
+  useSuggestionEditor(
+    mapRef,
+    viewLevel === "micro" ? editingFeaturesMap : new Map(),
+    handleEditCommit,
+  );
 
-          const handlePolygonComplete = useCallback((closedRing) => {
-            if (!focusTile) return;
-            const tileId   = focusTile.id;
-            const baseNs   = focusTileSuggestions ? [...focusTileSuggestions.keys()] : [];
-            const editedNs = [...editedSuggestions.keys()]
-              .filter((k) => k.startsWith(tileId + ":"))
-              .map((k) => Number(k.split(":")[1]));
-            const nextN    = Math.max(0, ...baseNs, ...editedNs) + 1;
-            const newKey   = `${tileId}:${nextN}`;
-            const newFeature = {
-              type: "Feature",
-              geometry: { type: "Polygon", coordinates: [closedRing] },
-              properties: { tile_id: tileId, n_suggestion: nextN },
-            };
-            setEditedSuggestions((prev) => new Map(prev).set(newKey, newFeature));
-            setSelectedKeys((prev) => new Set(prev).add(newKey));
-            setIsDrawing(false);
-          }, [focusTile, focusTileSuggestions, editedSuggestions]);
+  const handlePolygonComplete = useCallback((closedRing) => {
+    if (!focusTile) return;
+    const tileId   = focusTile.id;
+    const baseNs   = focusTileSuggestions ? [...focusTileSuggestions.keys()] : [];
+    const editedNs = [...editedSuggestions.keys()]
+      .filter((k) => k.startsWith(tileId + ":"))
+      .map((k) => Number(k.split(":")[1]));
+    const nextN    = Math.max(0, ...baseNs, ...editedNs) + 1;
+    const newKey   = `${tileId}:${nextN}`;
+    const newFeature = {
+      type: "Feature",
+      geometry: { type: "Polygon", coordinates: [closedRing] },
+      properties: { tile_id: tileId, n_suggestion: nextN },
+    };
+    setEditedSuggestions((prev) => new Map(prev).set(newKey, newFeature));
+    setSelectedKeys((prev) => new Set(prev).add(newKey));
+    setIsDrawing(false);
+  }, [focusTile, focusTileSuggestions, editedSuggestions, setEditedSuggestions, setSelectedKeys, setIsDrawing]);
 
-          useDrawPolygon(mapRef, isDrawing, handlePolygonComplete, () => setIsDrawing(false));
+  useDrawPolygon(mapRef, isDrawing, handlePolygonComplete, () => setIsDrawing(false));
 
-          const microSuggestions = useMemo(() => {
-            if (!focusTile) return [];
-            const tileId = focusTile.id;
-            const merged = new Map();
-            if (focusTileSuggestions) {
-              for (const [n, feats] of focusTileSuggestions) {
-                if (n > 0) merged.set(n, feats);
-              }
-            }
-            for (const [key, feat] of editedSuggestions) {
-              const [kId, nStr] = key.split(":");
-              if (kId !== tileId) continue;
-              const n = Number(nStr);
-              if (n > 0) merged.set(n, [feat]);
-            }
-            return [...merged.entries()].sort(([a], [b]) => a - b);
-          }, [focusTile, focusTileSuggestions, editedSuggestions]);
+  const microSuggestions = useMemo(() => {
+    if (!focusTile) return [];
+    const tileId = focusTile.id;
+    const merged = new Map();
+    if (focusTileSuggestions) {
+      for (const [n, feats] of focusTileSuggestions) {
+        if (n > 0) merged.set(n, feats);
+      }
+    }
+    for (const [key, feat] of editedSuggestions) {
+      const [kId, nStr] = key.split(":");
+      if (kId !== tileId) continue;
+      const n = Number(nStr);
+      if (n > 0) merged.set(n, [feat]);
+    }
+    return [...merged.entries()].sort(([a], [b]) => a - b);
+  }, [focusTile, focusTileSuggestions, editedSuggestions]);
 
-          const displayTiles = focusTile ? [] :
-            viewLevel === "meso" && suggestions
-              ? tiles.filter((t) => {
-                  const s = suggestions.get(t.id);
-                  return s && [...s.keys()].some((n) => n > 0);
-                })
-              : tiles;
-          const showSuggestions = viewLevel === "meso";
-          const thumbSize       = viewLevel === "macro" ? 220 : 160;
+  const displayTiles = focusTile ? [] :
+    viewLevel === "meso" && suggestions
+      ? tiles.filter((t) => {
+          const s = suggestions.get(t.id);
+          return s && [...s.keys()].some((n) => n > 0);
+        })
+      : tiles;
+  const showSuggestions = viewLevel === "meso";
+  const thumbSize       = viewLevel === "macro" ? 220 : 160;
 
-          const getClickHandler = (tile) => {
-            switch (viewLevel) {
-              case "macro": return () => flyToTile(tile);
-              case "meso":
-              case "micro": return () => fitToTile(tile);
-              default:      return undefined;
-            }
-          };
+  const getClickHandler = (tile) => {
+    switch (viewLevel) {
+      case "macro": return () => flyToTile(tile);
+      case "meso":
+      case "micro": return () => fitToTile(tile);
+      default:      return undefined;
+    }
+  };
 
-          const pct = trainingProgress.total > 0
-            ? Math.round((trainingProgress.epoch / trainingProgress.total) * 100)
-            : 0;
+  const pct = trainingProgress.total > 0
+    ? Math.round((trainingProgress.epoch / trainingProgress.total) * 100)
+    : 0;
 
-          return (
-            <>
-              {viewLevel !== "macro" && (
-                <div style={{
-                  position:      "absolute",
-                  top:           12,
-                  left:          12,
-                  zIndex:        20,
-                  pointerEvents: "none",
-                  display:       "flex",
-                  flexDirection: "column",
-                  alignItems:    "flex-start",
-                  gap:           8,
-                }}>
-                  {dirty && (
-                    <button
-                      className="saveNetworkBtn"
-                      onClick={handleSave}
-                      disabled={saving}
-                      style={{ pointerEvents: "all", position: "static" }}
-                    >
-                      {saving ? "Saving…" : "Save network"}
-                    </button>
-                  )}
+  return (
+    <>
+      {viewLevel !== "macro" && (
+        <div style={{
+          position:      "absolute",
+          top:           12,
+          left:          12,
+          zIndex:        20,
+          pointerEvents: "none",
+          display:       "flex",
+          flexDirection: "column",
+          alignItems:    "flex-start",
+          gap:           8,
+        }}>
+          {dirty && (
+            <button
+              className="saveNetworkBtn"
+              onClick={handleSave}
+              disabled={saving}
+              style={{ pointerEvents: "all", position: "static" }}
+            >
+              {saving ? "Saving…" : "Save network"}
+            </button>
+          )}
 
-                  <BrushControls
-                    brushActive={tileSelector.brushActive}
-                    selectedCount={tileSelector.selectedTiles.size}
-                    clearAll={tileSelector.clearAll}
-                    runModel={tileSelector.runModel}
-                    inferencePhase={tileSelector.inferencePhase}
-                    dismissInference={tileSelector.dismissInference}
-                    inferenceMessage={tileSelector.inferenceMessage}
-                  />
-                </div>
+          <BrushControls
+            brushActive={tileSelector.brushActive}
+            selectedCount={tileSelector.selectedTiles.size}
+            clearAll={tileSelector.clearAll}
+            runModel={tileSelector.runModel}
+            inferencePhase={tileSelector.inferencePhase}
+            dismissInference={tileSelector.dismissInference}
+            inferenceMessage={tileSelector.inferenceMessage}
+          />
+        </div>
+      )}
+
+      <div className={`rightPane ${viewLevel}`}>
+        <div className="header">
+          <div>
+            <div className="title">
+              {VIEW_LABELS[viewLevel]}
+              <span className="levelBadge">{LEVEL_BADGES[viewLevel]}</span>
+            </div>
+            <div className="sub">
+              {!activeMeta
+                ? LOADING_LABELS[viewLevel]
+                : viewLevel === "micro" && focusTile
+                ? `Tile ${focusTile.id} · Zoom ${mapZoom.toFixed(2)}`
+                : bounds
+                ? `Zoom ${mapZoom.toFixed(2)} · W ${bounds.west.toFixed(4)} · S ${bounds.south.toFixed(4)} · E ${bounds.east.toFixed(4)} · N ${bounds.north.toFixed(4)}`
+                : "Waiting for map..."}
+            </div>
+          </div>
+          <div className="controls">
+            <div className="count">
+              {viewLevel !== "micro" && (
+                macroFilterIds !== null && viewLevel === "macro"
+                  ? `${tiles.length} of ${meta8x8?.length ?? "?"} tiles`
+                  : `${tiles.length} tiles`
               )}
+            </div>
 
-              <div className={`rightPane ${viewLevel}`}>
-                <div className="header">
-                  <div>
-                    <div className="title">
-                      {VIEW_LABELS[viewLevel]}
-                      <span className="levelBadge">{LEVEL_BADGES[viewLevel]}</span>
+            {trainingPhase === "idle" && selectedKeys.size > 0 && (
+              <button className="trainBtn" onClick={handleTrainClick}>
+                Train model · {selectedKeys.size}
+              </button>
+            )}
+
+            {trainingPhase !== "idle" && trainingPhase !== "confirming" && (
+              <div className={`trainingStatus ${trainingPhase}`}>
+                {trainingPhase === "training" && (
+                  <>
+                    <span className="trainingStatusSpinner" />
+                    <span>Training…</span>
+                    <div className="trainingProgressBar">
+                      <div className="trainingProgressFill" style={{ width: `${pct}%` }} />
                     </div>
-                    <div className="sub">
-                      {!activeMeta
-                        ? LOADING_LABELS[viewLevel]
-                        : viewLevel === "micro" && focusTile
-                        ? `Tile ${focusTile.id} · Zoom ${mapZoom.toFixed(2)}`
-                        : bounds
-                        ? `Zoom ${mapZoom.toFixed(2)} · W ${bounds.west.toFixed(4)} · S ${bounds.south.toFixed(4)} · E ${bounds.east.toFixed(4)} · N ${bounds.north.toFixed(4)}`
-                        : "Waiting for map..."}
-                    </div>
-                  </div>
-                  <div className="controls">
-                    <div className="count">
-                      {viewLevel !== "micro" && (
-                        macroFilterIds !== null && viewLevel === "macro"
-                          ? `${tiles.length} of ${meta8x8?.length ?? "?"} tiles`
-                          : `${tiles.length} tiles`
-                      )}
-                    </div>
-
-                    {trainingPhase === "idle" && selectedKeys.size > 0 && (
-                      <button className="trainBtn" onClick={handleTrainClick}>
-                        Train model · {selectedKeys.size}
-                      </button>
-                    )}
-
-                    {trainingPhase !== "idle" && trainingPhase !== "confirming" && (
-                      <div className={`trainingStatus ${trainingPhase}`}>
-                        {trainingPhase === "training" && (
-                          <>
-                            <span className="trainingStatusSpinner" />
-                            <span>Training…</span>
-                            <div className="trainingProgressBar">
-                              <div className="trainingProgressFill" style={{ width: `${pct}%` }} />
-                            </div>
-                            <span className="trainingProgressPct">{pct}%</span>
-                          </>
-                        )}
-                        {trainingPhase === "done" && (
-                          <>
-                            Model trained
-                            <button className="trainingStatusDismiss" onClick={handleTrainDismiss}>✕</button>
-                          </>
-                        )}
-                        {trainingPhase === "error" && (
-                          <>
-                            Training failed
-                            <button className="trainingStatusDismiss" onClick={handleTrainDismiss}>✕</button>
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {viewLevel === "macro" && (
-                  validating
-                    ? <div className="pcpWrapper" style={{ padding: "12px", fontSize: 11, color: "#888" }}>Checking tiles…</div>
-                    : validMeta8x8 && (
-                      <ParallelCoordinateChart
-                        data={validMeta8x8}
-                        visibleIds={viewportTileIds}
-                        sortKey={sortKey}
-                        onSortChange={setSortKey}
-                        onFilterChange={setMacroFilterIds}
-                      />
-                    )
+                    <span className="trainingProgressPct">{pct}%</span>
+                  </>
                 )}
-
-                {viewLevel === "micro" && focusTile ? (
-                  <div className="microSuggestionsList">
-                    {microSuggestions.length > 0
-                      ? microSuggestions.map(([n, features]) => (
-                          <MicroCard
-                            key={n}
-                            tile={focusTile}
-                            networkData={networkData}
-                            features={features}
-                            size={OVERLAY_SIZE}
-                            selected={selectedKeys.has(`${focusTile.id}:${n}`)}
-                            onToggle={() => toggleSuggestion(focusTile.id, n)}
-                          />
-                        ))
-                      : (
-                          <div className="microNoSuggestions">
-                            No suggestions for this area
-                          </div>
-                        )}
-                  </div>
-                ) : (
-                  <div className={viewLevel === "macro" ? "macroGrid" : "list"}>
-                    {displayTiles.map((t) => (
-                      <TileRow
-                        key={`${t.z}_${t.id}`}
-                        tile={t}
-                        meta={activeMetaById?.get(t.id)}
-                        sortKey={sortKey}
-                        onClick={getClickHandler(t)}
-                        showSuggestions={showSuggestions}
-                        networkData={networkData}
-                        thumbSize={thumbSize}
-                        tileSuggestions={suggestions?.get(t.id) ?? null}
-                        selectedKeys={selectedKeys}
-                        onToggleSuggestion={toggleSuggestion}
-                      />
-                    ))}
-                  </div>
+                {trainingPhase === "done" && (
+                  <>
+                    Model trained
+                    <button className="trainingStatusDismiss" onClick={handleTrainDismiss}>✕</button>
+                  </>
+                )}
+                {trainingPhase === "error" && (
+                  <>
+                    Training failed
+                    <button className="trainingStatusDismiss" onClick={handleTrainDismiss}>✕</button>
+                  </>
                 )}
               </div>
-            </>
-          );
-        }}
-      </MapView>
-    </div>
+            )}
+          </div>
+        </div>
+
+        {viewLevel === "macro" && (
+          meta8x8 && (
+            <ParallelCoordinateChart
+              data={meta8x8}
+              visibleIds={viewportTileIds}
+              sortKey={sortKey}
+              onSortChange={setSortKey}
+              onFilterChange={setMacroFilterIds}
+            />
+          )
+        )}
+
+        {viewLevel === "micro" && focusTile ? (
+          <div className="microSuggestionsList">
+            {microSuggestions.length > 0
+              ? microSuggestions.map(([n, features]) => (
+                  <MicroCard
+                    key={n}
+                    tile={focusTile}
+                    networkData={networkData}
+                    features={features}
+                    size={OVERLAY_SIZE}
+                    selected={selectedKeys.has(`${focusTile.id}:${n}`)}
+                    onToggle={() => toggleSuggestion(focusTile.id, n)}
+                  />
+                ))
+              : (
+                  <div className="microNoSuggestions">
+                    No suggestions for this area
+                  </div>
+                )}
+          </div>
+        ) : (
+          <div className={viewLevel === "macro" ? "macroGrid" : "list"}>
+            {displayTiles.map((t) => (
+              <TileRow
+                key={`${t.z}_${t.id}`}
+                tile={t}
+                meta={activeMetaById?.get(t.id)}
+                sortKey={sortKey}
+                onClick={getClickHandler(t)}
+                showSuggestions={showSuggestions}
+                networkData={networkData}
+                thumbSize={thumbSize}
+                tileSuggestions={suggestions?.get(t.id) ?? null}
+                selectedKeys={selectedKeys}
+                onToggleSuggestion={toggleSuggestion}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </>
   );
 }

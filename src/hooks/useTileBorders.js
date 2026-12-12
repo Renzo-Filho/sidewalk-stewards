@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { tileToLngLatBounds } from "../utils/tileUtils";
 
 const SOURCE_ID = "tile-borders-source";
@@ -69,8 +69,10 @@ export function useTileBorders(mapRef, tiles, focusTile = null) {
   const addedRef    = useRef(false);
   const tilesRef    = useRef(tiles);
   const focusRef    = useRef(focusTile);
-  tilesRef.current  = tiles;
-  focusRef.current  = focusTile;
+  useLayoutEffect(() => {
+    tilesRef.current  = tiles;
+    focusRef.current  = focusTile;
+  });
 
   useEffect(() => {
     const map = mapRef.current;
