@@ -26,6 +26,7 @@ Functions:
 """
 
 import math
+import os
 import numpy as np
 import geopandas as gpd
 import matplotlib.pyplot as plt
@@ -52,6 +53,9 @@ from rasterio.transform import from_bounds
 # Re-export tile helpers from training utils (avoid duplication)
 from tile2net_training_utils import num2deg, get_tile_bounds
 
+# The city's UTM zone; the server sets it per city (32619 = UTM 19N, Boston).
+DEFAULT_EPSG_UTM = int(os.environ.get("STEWARDS_EPSG_UTM", "32619"))
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Geometry helpers
@@ -77,14 +81,14 @@ def geo_to_px(coords, bounds, res=256):
     return [((x - w) / (e - w) * res, (n - y) / (n - s) * res) for x, y in coords]
 
 
-def project_to_utm(geometry_4326, epsg_utm=32619):
+def project_to_utm(geometry_4326, epsg_utm=DEFAULT_EPSG_UTM):
     """Project a single shapely geometry from EPSG:4326 to a UTM CRS.
 
     Parameters
     ----------
     geometry_4326 : shapely geometry
     epsg_utm : int
-        Target UTM EPSG code (default 32619 = UTM 19N, covers Boston).
+        Target UTM EPSG code (default: STEWARDS_EPSG_UTM, else 32619 = UTM 19N, Boston).
 
     Returns
     -------
@@ -284,7 +288,7 @@ def pick_tile_with_network(tile_ids, gdf_sidewalk, min_segments=3,
     )
 
 
-def get_tile_utm_context(tile_polys, bounds, epsg_utm=32619):
+def get_tile_utm_context(tile_polys, bounds, epsg_utm=DEFAULT_EPSG_UTM):
     """Project tile polygons to UTM and create the tile bounding box in UTM.
 
     Parameters
@@ -294,7 +298,7 @@ def get_tile_utm_context(tile_polys, bounds, epsg_utm=32619):
     bounds : tuple
         (west, south, east, north) in EPSG:4326.
     epsg_utm : int
-        Target UTM EPSG code (default 32619 = UTM 19N, covers Boston).
+        Target UTM EPSG code (default: STEWARDS_EPSG_UTM, else 32619 = UTM 19N, Boston).
 
     Returns
     -------

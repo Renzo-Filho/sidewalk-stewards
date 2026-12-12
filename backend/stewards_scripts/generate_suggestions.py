@@ -20,9 +20,6 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from dotenv import load_dotenv
-load_dotenv(Path(__file__).parent.parent / ".env")
-
 import geopandas as gpd
 import pyproj
 from shapely.geometry import box as shapely_box
@@ -32,6 +29,7 @@ from tqdm.auto import tqdm
 # Local imports
 sys.path.insert(0, str(Path(__file__).parent / "helper_scripts"))
 from polygon_fixing import (
+    DEFAULT_EPSG_UTM,
     clip_polygons_to_tile,
     generate_suggestions,
     get_tile_utm_context,
@@ -91,8 +89,8 @@ def main():
                         help="Max compression suggestions per tile (default: 0)")
     parser.add_argument("--max_remove", type=int, default=0,
                         help="Max removal suggestions per tile (default: 0)")
-    parser.add_argument("--epsg_utm", type=int, default=32619,
-                        help="UTM EPSG code for projection (default: 32619 = Boston)")
+    parser.add_argument("--epsg_utm", type=int, default=DEFAULT_EPSG_UTM,
+                        help="UTM EPSG code for projection (default: STEWARDS_EPSG_UTM, else 32619 = Boston)")
 
     # Road filtering
     parser.add_argument("--filter_across_roads", action="store_true",
@@ -107,7 +105,7 @@ def main():
     # Validate required paths
     for arg_name in ["input", "tiles_dir"]:
         if getattr(args, arg_name) is None:
-            parser.error(f"--{arg_name} is required (set via CLI or .env)")
+            parser.error(f"--{arg_name} is required (set via CLI or environment)")
 
     # ── Step 1: Load input polygons ──
     print(f"Loading polygons: {args.input}")

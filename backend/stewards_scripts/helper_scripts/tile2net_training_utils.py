@@ -1296,9 +1296,7 @@ def train_model(model, train_tile_ids, val_ids, bucket_info, device,
 # ──────────────────────────────────────────────
 
 def export_predictions(model, tile_ids, device,
-                       export_dir="/Users/stefancobeli/Desktop/Research/"
-                       "GNN_Sidewalks/tile2net-main-private/tile2net_data_files/"
-                       "boston_data_sources/dorchester_exports",
+                       export_dir="exports",
                        tiles_dir=None, t2n_dir=None, conf_dir=None,
                        gt_dir=None):
     """Export model predictions as mask PNGs alongside original data.

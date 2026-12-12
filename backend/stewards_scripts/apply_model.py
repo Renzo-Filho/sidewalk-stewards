@@ -34,9 +34,6 @@ import sys
 import tempfile
 from pathlib import Path
 
-from dotenv import load_dotenv
-load_dotenv(Path(__file__).parent.parent / ".env")
-
 import geopandas as gpd
 import numpy as np
 import pandas as pd
@@ -332,7 +329,7 @@ def main():
     # Validate required paths
     for arg_name in ["tiles_dir", "t2n_dir", "conf_dir", "original_polygons", "original_network"]:
         if getattr(args, arg_name) is None:
-            parser.error(f"--{arg_name} is required (set via CLI or .env)")
+            parser.error(f"--{arg_name} is required (set via CLI or environment)")
 
     # ── Step 1: Get zoom-18 tile IDs ──
     if args.geojson:
