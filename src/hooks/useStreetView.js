@@ -84,6 +84,11 @@ export function useStreetView(mapRef, mapZoom, brushActive) {
 
       const { lng, lat } = e.lngLat;
       removeMarker();
+      if (!GOOGLE_KEY) {
+        setPanel({ open: true, location: null, heading: 0, loading: false,
+          error: "Street View is not configured." });
+        return;
+      }
       setPanel({ open: true, location: null, heading: 0, loading: true, error: null });
 
       try {

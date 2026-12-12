@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { parseNetwork, edgeCoords, splitEdge as splitNetEdge, joinNodes, deleteNode as deleteNetNode, exportToGeoJSON } from "../utils/networkModel";
+import { postNetwork } from "./useNetworkData";
 
 const EDGE_SOURCE = "editor-edges-source";
 const EDGE_LAYER  = "editor-edges-layer";
@@ -75,24 +76,29 @@ export function useNetworkEditor(mapRef, networkData) {
 
   const markDirty = () => setDirty(true);
 
+  // Returns true when the caller should reload the network from the server.
   const saveNetwork = useCallback(async () => {
     const geojson = exportToGeoJSON(netRef.current);
     setSaving(true);
     try {
-      const res = await fetch("/api/save-network", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(geojson),
-      });
+      const res = await postNetwork(geojson);
+      if (res.status === 412) {
+        return confirm(
+          "The network was changed elsewhere since it was loaded, so it was not saved.\n\n" +
+          "Reload it now? Your unsaved edits will be lost."
+        );
+      }
       if (!res.ok) {
         const text = await res.text();
         throw new Error(`Save failed (${res.status}): ${text}`);
       }
       setDirty(false);
       console.log("Network saved successfully");
+      return true;
     } catch (err) {
       console.error("Failed to save network:", err);
       alert(`Failed to save network: ${err.message}`);
+      return false;
     } finally {
       setSaving(false);
     }

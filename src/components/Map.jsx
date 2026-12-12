@@ -98,6 +98,8 @@ function TileSelectorOverlay({ mapRef, selectedTiles, previewTiles, brushActive 
 
 
 export function MapView({
+  center,
+  zoom,
   meta2x2,
   sortKey,
   filterIds   = null,
@@ -108,7 +110,7 @@ export function MapView({
   onToggleDraw,
   children,
 }) {
-  const { mapContainerRef, mapRef, bounds, mapZoom, flyToTile, fitToTile } = useMap();
+  const { mapContainerRef, mapRef, bounds, mapZoom, flyToTile, fitToTile } = useMap(center, zoom);
   const [heatmapOn, setHeatmapOn] = useState(true);
 
   const valueRange = useHeatmap(mapRef, meta2x2, sortKey, heatmapOn && mapZoom < 16, filterIds);
@@ -121,8 +123,7 @@ export function MapView({
     useStreetView(mapRef, mapZoom, brushActive);
 
   const handleSave = async () => {
-    await saveNetwork();
-    reloadNetwork();
+    if (await saveNetwork()) reloadNetwork();
   };
 
   const isMicro = mapZoom >= MICRO_ZOOM;

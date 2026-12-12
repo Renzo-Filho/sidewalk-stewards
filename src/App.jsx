@@ -1,7 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { MapView } from "./components/Map";
-import { useMetadata } from "./hooks/useMetadata";
-import { useValidMeta } from "./hooks/useValidMeta";
+import { useMetadata, fetchJson } from "./hooks/useMetadata";
 import { useTiles } from "./hooks/useTiles";
 import { useTileBorders } from "./hooks/useTileBorders";
 import { useSuggestions } from "./hooks/useSuggestions";
@@ -134,10 +133,17 @@ function dominantTile(tiles, bounds) {
 }
 
 export default function App() {
+  const [config,      setConfig]      = useState(null);
+  const [configError, setConfigError] = useState(null);
+  useEffect(() => {
+    fetchJson("/api/config")
+      .then(setConfig)
+      .catch((err) => setConfigError(err.message));
+  }, []);
+
   const [sortKey,        setSortKey]        = useState("n_uncertain");
   const [macroFilterIds, setMacroFilterIds] = useState(null);
   const { meta8x8, meta2x2 } = useMetadata();
-  const { validMeta8x8, validating } = useValidMeta(meta8x8);
   const { suggestions, reload: reloadSuggestions } = useSuggestions();
 
   const [selectedKeys,      setSelectedKeys]      = useState(new Set());
@@ -258,7 +264,15 @@ export default function App() {
         </div>
       )}
 
-      <MapView
+      {configError && (
+        <div style={{ margin: "auto", color: "#b91c1c" }}>
+          Could not load the city settings: {configError}
+        </div>
+      )}
+
+      {config && <MapView
+        center={config.center}
+        zoom={config.zoom}
         meta2x2={meta2x2}
         sortKey={sortKey}
         filterIds={macroFilterIds}
@@ -273,7 +287,7 @@ export default function App() {
 
           const { tiles, viewportTileIds, activeMeta, activeMetaById, viewLevel } = useTiles({
             bounds, mapZoom,
-            meta8x8: validMeta8x8,
+            meta8x8,
             meta2x2, sortKey,
             filteredIds: macroFilterIds,
           });
@@ -484,17 +498,15 @@ export default function App() {
                 </div>
 
                 {viewLevel === "macro" && (
-                  validating
-                    ? <div className="pcpWrapper" style={{ padding: "12px", fontSize: 11, color: "#888" }}>Checking tiles…</div>
-                    : validMeta8x8 && (
-                      <ParallelCoordinateChart
-                        data={validMeta8x8}
-                        visibleIds={viewportTileIds}
-                        sortKey={sortKey}
-                        onSortChange={setSortKey}
-                        onFilterChange={setMacroFilterIds}
-                      />
-                    )
+                  meta8x8 && (
+                    <ParallelCoordinateChart
+                      data={meta8x8}
+                      visibleIds={viewportTileIds}
+                      sortKey={sortKey}
+                      onSortChange={setSortKey}
+                      onFilterChange={setMacroFilterIds}
+                    />
+                  )
                 )}
 
                 {viewLevel === "micro" && focusTile ? (
@@ -540,7 +552,7 @@ export default function App() {
             </>
           );
         }}
-      </MapView>
+      </MapView>}
     </div>
   );
 }

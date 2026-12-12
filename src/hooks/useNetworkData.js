@@ -1,17 +1,28 @@
 import { useEffect, useState, useCallback } from "react";
 
 let cachedData = null;
-let loadingPromise = null;
+let cachedEtag = null; // the network's ETag on the server, sent back as If-Match on save
+
+export async function postNetwork(geojson) {
+  const headers = { "Content-Type": "application/json" };
+  if (cachedEtag) headers["If-Match"] = cachedEtag;
+  const res = await fetch("/api/save-network", {
+    method: "POST",
+    headers,
+    body: JSON.stringify(geojson),
+  });
+  if (res.ok) cachedEtag = res.headers.get("ETag");
+  return res;
+}
 
 export function useNetworkData() {
   const [data, setData] = useState(cachedData);
 
   const load = useCallback(() => {
-    const url = `/network.geojson?t=${Date.now()}`;
-
-    loadingPromise = fetch(url)
+    return fetch("/api/data/network", { cache: "no-store" })
       .then((res) => {
-        if (!res.ok) throw new Error(`Failed to fetch network.geojson: ${res.status}`);
+        if (!res.ok) throw new Error(`Failed to fetch the network: ${res.status}`);
+        cachedEtag = res.headers.get("ETag");
         return res.json();
       })
       .then((fc) => {
@@ -19,8 +30,6 @@ export function useNetworkData() {
         setData(fc);
         return fc;
       });
-
-    return loadingPromise;
   }, []);
 
   useEffect(() => {
@@ -33,7 +42,6 @@ export function useNetworkData() {
 
   const reload = useCallback(() => {
     cachedData = null;
-    loadingPromise = null;
     return load();
   }, [load]);
 

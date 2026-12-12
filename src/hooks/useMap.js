@@ -21,12 +21,13 @@ const MAP_STYLE = {
   layers: [{ id: "carto", type: "raster", source: "carto" }],
 };
 
-export function useMap() {
+// center and zoom come from the city settings (GET /api/config).
+export function useMap(center, zoom) {
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
 
   const [bounds, setBounds] = useState(null);
-  const [mapZoom, setMapZoom] = useState(12);
+  const [mapZoom, setMapZoom] = useState(zoom);
 
   useEffect(() => {
     if (mapRef.current) return;
@@ -34,8 +35,8 @@ export function useMap() {
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
       style: MAP_STYLE,
-      center: [-71.06, 42.3], // Dorchester / Boston area
-      zoom: 13,
+      center,
+      zoom,
     });
 
     map.addControl(new maplibregl.NavigationControl(), "top-right");
@@ -84,7 +85,7 @@ export function useMap() {
       map.remove();
       mapRef.current = null;
     };
-  }, []);
+  }, [center, zoom]);
 
   const flyToTile = (tile) => {
     const map = mapRef.current;
