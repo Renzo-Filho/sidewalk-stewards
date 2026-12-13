@@ -205,9 +205,10 @@ def test_private_files_never_served(lines_dir, make_client):
         assert json.dumps(blind) not in text and '"size_m"' not in text and '"side"' not in text
         for word in ("shorten", "lengthen", '"shift"'):
             assert word not in text
+    # The list carries no blind flag: only an opened task says whether it is blind.
     listed = client.get("/api/lines/tasks").json()["tasks"]
-    assert sorted(t["id"] for t in listed if t["blind"]) == blind
-    assert set(listed[0]) == {"id", "type", "street", "blind", "state", "version", "bbox", "outline"}
+    assert set(listed[0]) == {"id", "type", "street", "state", "version", "bbox", "outline"}
+    assert sorted(t for t in (f"t{i}" for i in range(N_TASKS)) if client.get(f"/api/lines/task/{t}").json()["blind"]) == blind
 
 
 # ── Version 0 ────────────────────────────────────────────────────────────────

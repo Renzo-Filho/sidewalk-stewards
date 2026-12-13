@@ -388,13 +388,13 @@ def make_router(s) -> APIRouter:
 
     @router.get("/tasks")
     def list_tasks() -> dict:
-        c, blind, _ = campaign()
+        c, _, _ = campaign()
         out = []
         for tid, t in tasks().items():
             versions = saved_versions(tid)
             state = json.loads(version_path(tid, versions[-1]).read_bytes())["state"] if versions else "new"
-            out.append({"id": tid, "type": t["type"], "street": t["street"], "blind": tid in blind,
-                        "state": state, "version": versions[-1] if versions else None,
+            # No blind flag here: the page learns it only for the task it opens (docs/lines.md).
+            out.append({"id": tid, "type": t["type"], "street": t["street"], "state": state, "version": versions[-1] if versions else None,
                         "bbox": list(t["outline"].bounds), "outline": mapping(t["outline"])})
         return {"campaign": c, "tasks": out}
 
