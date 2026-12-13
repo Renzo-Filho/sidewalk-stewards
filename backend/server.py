@@ -26,6 +26,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 
+try:
+    from .accounts import auth_dir, make_auth   # uvicorn backend.server:app
+except ImportError:
+    from accounts import auth_dir, make_auth    # uvicorn server:app, from backend/ (and the tests)
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(REPO_ROOT / ".env")
 
@@ -70,6 +75,8 @@ class Settings:
     cors_origins: list[str]
     train_epochs: int
     python_bin: str
+    auth_dir: Path
+    cookie_secure: bool = False
     lines_seed: int = 1213
     lines_blind_share: float = 0.2
     lines_planted_share: float = 0.1
@@ -117,6 +124,8 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
         lines_seed=seed,
         lines_blind_share=shares["LINES_BLIND_SHARE"],
         lines_planted_share=shares["LINES_PLANTED_SHARE"],
+        auth_dir=auth_dir(env),
+        cookie_secure=(env.get("COOKIE_SECURE") or "").lower() in ("1", "true", "yes"),
     )
 
 
@@ -203,6 +212,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     data_dir, models_dir, backups_dir = s.data_dir, s.data_dir / "models", s.data_dir / "backups"
 
     app = FastAPI(title="Sidewalk Stewards API")
+    # Accounts: every /api and /tiles route needs a session, except health and the login routes.
+    auth_router, auth_middleware = make_auth(s.auth_dir, s.cookie_secure)
+    app.include_router(auth_router)
+    app.middleware("http")(auth_middleware)
     if s.cors_origins:
         app.add_middleware(
             CORSMiddleware,

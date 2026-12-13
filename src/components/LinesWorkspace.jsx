@@ -10,7 +10,6 @@ import {
 } from "../utils/linesModel";
 
 const IDLE_MIN = 5;   // the timer pauses itself after this long without a mouse or key event, as in trace.html
-const LABELLER_KEY = "stewards-labeller";
 const TOOL_KEYS = [...Object.keys(KINDS), "mark"];
 
 const now = () => new Date().toISOString();
@@ -37,7 +36,6 @@ function download(name, data) {
 // saves, submit and history. The map shows only the photos and lines mode's own
 // layers: the polygons and network mode is unmounted, with its layers.
 export function LinesWorkspace({ mapRef, pane, onLeave }) {
-  const [labeller, setLabeller] = useState(() => localStorage.getItem(LABELLER_KEY) ?? "");
   const [list, setList] = useState(null);           // GET /api/lines/tasks
   const [task, setTask] = useState(null);           // the open task: { ...list entry, version, state, etag }
   const [hist, setHist] = useState(() => newHistory([]));
@@ -58,7 +56,7 @@ export function LinesWorkspace({ mapRef, pane, onLeave }) {
   const features = hist.present;
   const dirty = !!task && (features !== saved.features || JSON.stringify(timing) !== saved.timing);
   const submitted = task?.state === "submitted";
-  const canEdit = !!task && !submitted && recording && !!labeller;
+  const canEdit = !!task && !submitted && recording;
 
   const say = useCallback((text, why = []) => { setStatus(text); setRefusal(why); }, []);
 
@@ -84,7 +82,6 @@ export function LinesWorkspace({ mapRef, pane, onLeave }) {
     setTiming((t) => closeInterval(t, at));
   }, [recording]);
   const start = () => {
-    if (!labeller) return say("Type your initials first.");
     if (!task || submitted) return;
     lastActive.current = Date.now();
     setTiming((t) => startInterval(t, task.id, now()));
@@ -162,9 +159,8 @@ export function LinesWorkspace({ mapRef, pane, onLeave }) {
 
   // PUTs the features with the given intervals; returns the new ETag, or null when refused.
   const put = async (sent) => {
-    if (!labeller) { say("Type your initials first."); return null; }
     setBusy(true);
-    const r = await linesApi.save(task.id, task.etag, toBody(features, labeller, sent));
+    const r = await linesApi.save(task.id, task.etag, toBody(features, sent));
     setBusy(false);
     if (r.status === 412) { offerReload(); return null; }
     if (!r.ok) { say(`Not saved (${r.status}).`, reasons(r)); return null; }
@@ -237,11 +233,11 @@ export function LinesWorkspace({ mapRef, pane, onLeave }) {
     setMenu(null);
     if (next && !canEdit) {
       return say(!task ? "Open a task first." : submitted ? "Submitted: restore a version to change it."
-        : !labeller ? "Type your initials first." : "The timer is paused: press Start or Resume to draw or edit.");
+        : "The timer is paused: press Start or Resume to draw or edit.");
     }
     setTool((t) => (t === next ? null : next));
     if (next !== "edit") setSelectedId(null);
-  }, [canEdit, task, submitted, labeller, say]);
+  }, [canEdit, task, submitted, say]);
 
   const step = useCallback((fn) => {
     if (!canEdit) return say("The timer is paused: press Start or Resume to draw or edit.");
@@ -315,20 +311,6 @@ export function LinesWorkspace({ mapRef, pane, onLeave }) {
             {photoDown && <div className="sub linesPaused">The County's photo server did not answer: parts of the photo may be missing.</div>}
           </div>
           <div className="linesRow">
-            <label>
-              Initials{" "}
-              <input
-                value={labeller}
-                size={6}
-                maxLength={16}
-                onChange={(e) => {
-                  const v = e.target.value.replace(/[^A-Za-z0-9]/g, "");
-                  pause();
-                  setLabeller(v);
-                  localStorage.setItem(LABELLER_KEY, v);
-                }}
-              />
-            </label>
             <button onClick={exportAll}>Export</button>
           </div>
         </div>

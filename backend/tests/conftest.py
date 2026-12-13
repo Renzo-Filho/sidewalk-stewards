@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 BACKEND = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND))
 
+import accounts  # noqa: E402
 import server  # noqa: E402
 
 FAKE_SCRIPTS = Path(__file__).resolve().parent / "fake_scripts"
@@ -37,14 +38,35 @@ def data_dir(tmp_path: Path) -> Path:
     return d
 
 
+USER, PASSWORD = "tester", "correct horse battery"
+
+
 @pytest.fixture
-def make_client(data_dir: Path, monkeypatch):
-    """Build a fresh app on the same data folder (calling it twice = a restart)."""
+def auth_dir(tmp_path: Path) -> Path:
+    return tmp_path / "auth"
+
+
+@pytest.fixture
+def make_anonymous(data_dir: Path, auth_dir: Path, monkeypatch):
+    """Build a fresh app on the same data folder (calling it twice = a restart), not logged in."""
     for var in ("FAKE_GATE", "FAKE_FAIL", "FAKE_RECORD"):
         monkeypatch.delenv(var, raising=False)
     env = {"DATA_DIR": str(data_dir), "SCRIPTS_DIR": str(FAKE_SCRIPTS), "TRAIN_EPOCHS": "3",
-           "PYTHON_BIN": sys.executable}
+           "PYTHON_BIN": sys.executable, "AUTH_DIR": str(auth_dir)}
     return lambda **extra: TestClient(server.create_app(server.load_settings({**env, **extra})))
+
+
+@pytest.fixture
+def make_client(make_anonymous, auth_dir: Path):
+    """As make_anonymous, logged in as USER (made with an invite code the first time)."""
+    def make(**extra):
+        client = make_anonymous(**extra)
+        store = accounts.Store(auth_dir)
+        if USER not in store.read("users.json"):
+            store.use_code(store.make_code("invite", None, 1), USER, PASSWORD)
+        assert client.post("/api/auth/login", json={"username": USER, "password": PASSWORD}).status_code == 200
+        return client
+    return make
 
 
 @pytest.fixture

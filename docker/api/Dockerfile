@@ -33,13 +33,14 @@ COPY backend/ ./
 COPY package.json /app/package.json
 # Folders the model scripts write to at run time: Tile2Net caches its imagery
 # coverage index inside its package, and apply_model.py writes its topology
-# project to ./outputs. /run/stewards holds the API's socket; a new volume
-# mounted there takes this owner.
+# project to ./outputs. /run/stewards holds the API's socket and /auth the
+# accounts; a new volume mounted on either takes this owner.
 RUN install -d -o stewards -g stewards outputs /run/stewards \
-    "$(python -c 'import os, tile2net; print(os.path.dirname(tile2net.__file__))')/resources"
+    "$(python -c 'import os, tile2net; print(os.path.dirname(tile2net.__file__))')/resources" \
+    && install -d -m 700 -o stewards -g stewards /auth
 COPY docker/api/healthcheck.py /app/healthcheck.py
 ENV DATA_DIR=/data
 USER stewards
 # No TCP port: the API listens only on a Unix socket in the volume it shares with
-# web, so nothing else on the server can reach it without the page's password.
+# web, so nothing else on the server can reach it without a login.
 CMD ["uvicorn", "server:app", "--uds", "/run/stewards/api.sock"]

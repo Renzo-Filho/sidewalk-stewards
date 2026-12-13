@@ -399,13 +399,13 @@ def make_router(s) -> APIRouter:
         return {"campaign": c, "tasks": out}
 
     @router.get("/task/{tid}")
-    def get_task(tid: str) -> Response:
+    def get_task(tid: str, request: Request) -> Response:
         task_or_404(tid)
         with lock(tid):
             n, doc, body, tag = current(tid)
             if tid not in opened:
                 opened.add(tid)
-                log(None, tid, "open", n, n)
+                log(request.state.user, tid, "open", n, n)
         return Response(body or json.dumps(doc).encode(), media_type="application/json",
                         headers={"ETag": tag, "Cache-Control": "no-cache"})
 
@@ -421,10 +421,9 @@ def make_router(s) -> APIRouter:
         reasons = []
         if not isinstance(body, dict):
             body = {}
-            reasons.append("the body must be an object with labeller, timing and features")
-        labeller, timing, features = body.get("labeller"), body.get("timing"), body.get("features")
-        if not (isinstance(labeller, str) and 1 <= len(labeller) <= 64):
-            reasons.append("labeller must be a string of 1 to 64 characters")
+            reasons.append("the body must be an object with timing and features")
+        # The labeller is the logged-in account (accounts.py), never a name sent in the body.
+        labeller, timing, features = request.state.user, body.get("timing"), body.get("features")
         if not (isinstance(timing, list) and all(
                 isinstance(t, dict) and all(isinstance(t.get(k), str) for k in ("task", "start", "end"))
                 for t in timing)):
@@ -452,7 +451,7 @@ def make_router(s) -> APIRouter:
         return await run_in_threadpool(check_and_write)
 
     @router.post("/task/{tid}/submit")
-    def submit_task(tid: str, if_match: str | None = Header(None)) -> Response:
+    def submit_task(tid: str, request: Request, if_match: str | None = Header(None)) -> Response:
         task = task_or_404(tid)
         if_match = need_if_match(if_match)
         _, _, planted = campaign()
@@ -475,12 +474,13 @@ def make_router(s) -> APIRouter:
                     checks.append({**change, "noticed": ok})
                 if not all(c["noticed"] for c in checks):
                     reasons.append(UNCHECKED)
+            user = request.state.user
             if reasons:
-                log(doc["labeller"], tid, "submit", n, None, checks)
+                log(user, tid, "submit", n, None, checks)
                 return JSONResponse({"reasons": reasons}, status_code=422)
-            new = {**doc, "version": n + 1, "state": "submitted", "saved": now(), "action": "submit"}
+            new = {**doc, "version": n + 1, "state": "submitted", "labeller": user, "saved": now(), "action": "submit"}
             data = write_version(tid, new)
-            log(doc["labeller"], tid, "submit", n, n + 1, checks)
+            log(user, tid, "submit", n, n + 1, checks)
         return answer(new, data)
 
     @router.get("/task/{tid}/history")
@@ -494,7 +494,7 @@ def make_router(s) -> APIRouter:
         return out
 
     @router.post("/task/{tid}/restore/{version}")
-    def restore(tid: str, version: int, if_match: str | None = Header(None)) -> Response:
+    def restore(tid: str, version: int, request: Request, if_match: str | None = Header(None)) -> Response:
         task_or_404(tid)
         if_match = need_if_match(if_match)
         with lock(tid):
@@ -506,7 +506,7 @@ def make_router(s) -> APIRouter:
                 source = json.loads(version_path(tid, version).read_bytes())
             else:
                 raise HTTPException(status_code=404, detail="No such version.")
-            labeller = source["labeller"] or doc["labeller"]
+            labeller = request.state.user
             # The time already worked stays: only the drawing goes back.
             new = {**source, "version": n + 1, "state": "in_progress", "labeller": labeller, "saved": now(),
                    "timing": doc["timing"], "action": "restore"}

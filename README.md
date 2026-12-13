@@ -13,7 +13,7 @@ Release 1.0.0 ("Stewards live") changes how Stewards is set up and served, not h
 - **One data folder per city.** The settings name a single folder (`DATA_DIR`) instead of eleven absolute paths. The API serves the network, the polygons, the per-tile measures and the map tiles from it, so the separate tile server is gone.
 - **Saving goes through the API.** Saving the network worked only with the Vite development server. The API now saves it, refuses a save made from an outdated copy, and keeps a backup of every earlier version.
 - **Training runs cannot collide.** Each run writes its own model file, and the API refuses a second training or apply job while one is running.
-- **Docker deployment.** One command starts the page and the API on a GPU machine, behind a password.
+- **Docker deployment.** One command starts the page and the API on a GPU machine, behind a login page with accounts made from invite codes.
 - **New cities.** The scripts that prepare a city's data folder are in the repository ([backend/pipeline/README.md](backend/pipeline/README.md)), and the city's settings (name, map centre, UTM zone) live in its `city.json`.
 
 ## Contents
@@ -33,7 +33,7 @@ Two containers run the tool:
 
 | Container | What it does | Port |
 |---|---|---|
-| `web` | Serves the built page with [Caddy](https://caddyserver.com/), asks for a password, and passes `/api/*` and `/tiles/*` to `api` | Published on `127.0.0.1:8080` |
+| `web` | Serves the built page with [Caddy](https://caddyserver.com/), sends anyone not logged in to the login page, and passes `/api/*` and `/tiles/*` to `api` | Published on `127.0.0.1:8080` |
 | `api` | The FastAPI server and the PyTorch/Tile2Net model scripts, on the GPU | None: a Unix socket in the volume `api-socket`, shared with `web` only |
 
 ### Requirements
@@ -72,13 +72,7 @@ Then edit `.env`:
 
 - `DATA_PATH`: the data folder on this machine (`./data/dorchester` for the sample).
 - `STEWARDS_UID` and `STEWARDS_GID`: the owner of the data folder (`id -u` and `id -g`). The API runs as this user, so it can write models and backups.
-- `BASIC_AUTH_USER` and `BASIC_AUTH_HASH`: the login for the page. Make the hash with
-
-  ```bash
-  docker run --rm -it caddy:2-alpine caddy hash-password
-  ```
-
-  and paste it **in single quotes** (`BASIC_AUTH_HASH='$2a$14$...'`); without them Docker Compose reads the `$` signs as variables.
+- `COOKIE_SECURE`: leave `0` behind an SSH tunnel; set `1` once the site is served over HTTPS.
 - `VITE_GOOGLE_MAPS_KEY` (optional): a Google Maps key for Street View. Without it, the Street View panel says it is not configured.
 
 Every setting is described in [.env.example](.env.example).
@@ -100,7 +94,25 @@ The page is published on `127.0.0.1:8080` of the server only. From your own comp
 ssh -N -L 8080:127.0.0.1:8080 user@server
 ```
 
-and browse to <http://localhost:8080>. The browser asks for the login from step 3.
+and browse to <http://localhost:8080>. The site shows its login page.
+
+### 6. Accounts
+
+There is no open sign-up: each account needs a one-time **invite code**, which you make on the server:
+
+```bash
+docker compose exec api python accounts.py invite              # one code; --count 5 for five
+```
+
+Send the person the code, or the link `http://localhost:8080/login.html?code=<code>` (through their own tunnel), and they choose their user name and password under **Create an account or reset your password**. A code works once and expires after 14 days (`--days` to change). Make your own account the same way.
+
+| Task | Command |
+|---|---|
+| List the accounts | `docker compose exec api python accounts.py users` |
+| Someone forgot their password | `docker compose exec api python accounts.py reset <name>`: a code, valid 3 days, with which they set a new one (their open sessions end) |
+| Remove an account | `docker compose exec api python accounts.py remove <name>` (their sessions end at once) |
+
+Accounts live in the Docker volume `auth`: passwords as salted scrypt hashes, codes as SHA-256 hashes, and the key that signs sessions. A session lasts 7 days; **Log out** (bottom left of the page) ends it on every device. After 10 wrong passwords for one name (or 50 from one address) in 15 minutes, logins wait.
 
 ### Day-to-day commands
 
@@ -109,7 +121,7 @@ and browse to <http://localhost:8080>. The browser asks for the login from step 
 | Follow the logs | `docker compose logs -f api` (or `web`) |
 | Stop | `docker compose down` |
 | Update to a new version | `git pull && docker compose up -d --build` |
-| Change the password | New hash in `.env`, then `docker compose up -d` |
+| Change a password | `docker compose exec api python accounts.py reset <name>` (see step 6) |
 | Change the Google key | New key in `.env`, then `docker compose up -d --build web` (the key is built into the page) |
 | Check that the GPU is visible | `docker compose run --rm api python -c "import torch; print(torch.cuda.is_available())"` |
 
@@ -127,7 +139,7 @@ pip install "tile2net @ https://github.com/VIDA-NYU/tile2net/archive/c737a4e8c8b
 pip install -r backend/requirements.txt
 ```
 
-**Settings.** Copy `.env.example` to `.env` and set `DATA_DIR` to your data folder (a relative path starts at the repository root). The deployment block at the end of `.env.example` is read only by Docker Compose; `VITE_GOOGLE_MAPS_KEY` is read by both.
+**Settings.** Copy `.env.example` to `.env` and set `DATA_DIR` to your data folder (a relative path starts at the repository root). Accounts are kept in `AUTH_DIR` (default `./auth`); make your first invite code with `python backend/accounts.py invite`. The deployment block at the end of `.env.example` is read only by Docker Compose; `VITE_GOOGLE_MAPS_KEY` is read by both.
 
 **Run the API** (terminal 1):
 
@@ -190,6 +202,11 @@ The page calls these with relative URLs.
 | Method and path | Behaviour |
 |---|---|
 | `GET /api/health` | `{"status": "ok", "data_dir": bool, "model": "<newest model file name>" or null}` |
+| `POST /api/auth/login` | `{"username", "password"}`; 200 with the session cookie, 401 wrong login, 429 too many attempts |
+| `POST /api/auth/signup` | `{"code", "username", "password"}`: an invite code creates the account, a reset code sets a new password; 201 with the session cookie, or 400 `{"reasons": [...]}` |
+| `POST /api/auth/logout` | Ends the user's sessions on every device and clears the cookie |
+| `GET /api/auth/me` | `{"user": "<name>"}` |
+| `GET /api/auth/check` | For Caddy's `forward_auth`: 200 with a session; otherwise a redirect to `/login.html` for pages and 401 for `/api` and `/tiles` |
 | `GET /api/config` | the content of `city.json` |
 | `GET /api/data/network`, `GET /api/data/polygons` | the GeoJSON, with a strong `ETag` (quoted sha256 hex of the file bytes) and `Cache-Control: no-cache` |
 | `GET /api/data/meta/meta_z16_8x8`, `GET /api/data/meta/meta_z18_2x2` | the measure files; any other name is 404 |
@@ -212,17 +229,17 @@ The model scripts receive the city's UTM zone in the environment variable `STEWA
 
 ## Troubleshooting
 
-**`docker compose up` stops with "set BASIC_AUTH_USER in .env" (or `BASIC_AUTH_HASH`).**
-There is no `.env` next to `docker-compose.yml`, or the setting is empty. See step 3.
+**The login page says the code is not valid.**
+Codes work once and expire (14 days for invites, 3 for resets). Make a new one (step 6). A reset code works only with the user name it was made for.
 
-**The `web` container keeps restarting; its log mentions `base64-decoding password` or `username and password cannot be empty`.**
-The hash was mangled. Put it in single quotes in `.env`, then check it with `docker compose config | grep BASIC_AUTH_HASH`: it should start with `$$2a$$14$$` (Compose prints each `$` doubled).
+**The page keeps going back to the login page after a successful login.**
+The browser is not keeping the session cookie. With `COOKIE_SECURE=1` the site must be opened over HTTPS; behind an SSH tunnel keep it `0`.
 
-**The browser keeps asking for the password.**
-The user name or password does not match the hash. Make a new hash and run `docker compose up -d`.
+**A banner says "Your session has ended".**
+The session expired (after 7 days) or you logged out elsewhere. Your unsaved work stays on the page: log in again in the new tab the banner opens, come back, and repeat the last action.
 
 **`/api/...` requests return 502.**
-The `api` container is not running or not ready. Check `docker compose ps` and `docker compose logs api`. A common cause is a wrong `DATA_PATH`; the health check shows whether the API found the folder: `curl -u <user> http://localhost:8080/api/health` through the tunnel.
+The `api` container is not running or not ready. Check `docker compose ps` and `docker compose logs api`. A common cause is a wrong `DATA_PATH`; the health check, which needs no login, shows whether the API found the folder: `curl http://localhost:8080/api/health` through the tunnel.
 
 **`could not select device driver "nvidia"`, or `torch.cuda.is_available()` is `False`.**
 Install the NVIDIA Container Toolkit and restart Docker. Check the driver with `nvidia-smi`: the image needs driver 595 or newer. With an older driver, change the base image in `docker/api/Dockerfile` to a `pytorch/pytorch` tag with an older CUDA version.
@@ -250,10 +267,10 @@ Set another `PORT` in `.env` and use it in the tunnel.
 
 ## Security notes
 
-- **Basic auth is only safe over an SSH tunnel or HTTPS.** Without encryption, the password crosses the network in plain text with every request.
+- **Logins are only safe over an SSH tunnel or HTTPS.** Without encryption, the password and the session cookie cross the network in plain text. Over HTTPS, set `COOKIE_SECURE=1`.
 - **Never publish the page on `0.0.0.0` without TLS.** The default `BIND_ADDRESS=127.0.0.1` keeps it reachable only from the server itself, which is all the SSH tunnel needs. To serve it to a network, put a reverse proxy with an HTTPS certificate in front of the `web` container.
-- **Anyone with the password can change the data.** They can overwrite the network and start GPU jobs. Share the login only with people who should edit, and include `backups/` in your backups.
-- **The API has no login of its own, and no network port.** In Docker it listens only on a Unix socket in the volume `api-socket`, which only `web` mounts (read-only), so every request passes the page's password. Named volumes live under `/var/lib/docker`, which other accounts on the server cannot read; members of the `docker` group can, but they control every container anyway. Do not add a `ports:` entry or a TCP `--port` to `api`. In local development the API listens on `127.0.0.1:8001` without a login: run it only on your own machine.
+- **Anyone with an account can change the data.** They can overwrite the network and start GPU jobs. Give invite codes only to people who should edit, remove accounts that are no longer needed, and include `backups/` and the `auth` volume in your backups.
+- **The API checks the session itself, and has no network port.** Every `/api` and `/tiles` route except the health check and the login routes refuses a request without a valid session cookie, signed with the key in the `auth` volume. In Docker the API listens only on a Unix socket in the volume `api-socket`, which only `web` mounts (read-only). Named volumes live under `/var/lib/docker`, which other accounts on the server cannot read; members of the `docker` group can, but they control every container anyway. Do not add a `ports:` entry or a TCP `--port` to `api`. In local development the API listens on `127.0.0.1:8001`: run it only on your own machine.
 - **Restrict the Google key.** It is built into the page's JavaScript, so anyone who loads the page can read it. In Google Cloud, restrict it to the site's address (HTTP referrers) and to the Maps JavaScript API and Street View Static API.
 - **Keep `.env` private.** It is git-ignored and kept out of the Docker images; do not commit it.
 

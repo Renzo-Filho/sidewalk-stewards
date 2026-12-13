@@ -1,4 +1,4 @@
-# Stewards: the page (web) behind a password, and the API (api) on the GPU.
+# Stewards: the page (web) behind a login, and the API (api) on the GPU.
 # Settings come from .env (see .env.example). Start with: docker compose up -d
 name: stewards
 
@@ -10,9 +10,6 @@ services:
       args:
         VITE_GOOGLE_MAPS_KEY: ${VITE_GOOGLE_MAPS_KEY:-}
     image: stewards-web
-    environment:
-      BASIC_AUTH_USER: ${BASIC_AUTH_USER:?set BASIC_AUTH_USER in .env}
-      BASIC_AUTH_HASH: ${BASIC_AUTH_HASH:?set BASIC_AUTH_HASH in .env}
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8080}:8080"
     volumes:
@@ -36,9 +33,12 @@ services:
     environment:
       DATA_DIR: /data
       TRAIN_EPOCHS: ${TRAIN_EPOCHS:-200}
+      AUTH_DIR: /auth
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
     volumes:
       - ${DATA_PATH:-./data}:/data
       - api-socket:/run/stewards
+      - auth:/auth
     gpus: all
     healthcheck:
       test: ["CMD", "python", "/app/healthcheck.py"]
@@ -56,3 +56,5 @@ volumes:
   # The API's Unix socket, shared by api and web only. Named volumes live under
   # /var/lib/docker, which other accounts on the server cannot read.
   api-socket:
+  # Accounts, invite codes and the key that signs sessions; only api mounts it.
+  auth:
