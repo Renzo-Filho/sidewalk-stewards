@@ -160,8 +160,9 @@ export function toFeature(f) {
 }
 
 // The body of PUT /api/lines/task/{id}.
-export function toBody(features, labeller, timing) {
-  return { labeller, timing, features: features.map(toFeature) };
+// The labeller is the logged-in account: the server sets it.
+export function toBody(features, timing) {
+  return { timing, features: features.map(toFeature) };
 }
 
 // Undo and redo: the arrays of features before and after the present one.

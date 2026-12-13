@@ -21,9 +21,9 @@ const provLengthOk = (f) =>
   f.prov.length === (f.geometry.type === "Polygon" ? f.geometry.coordinates[0] : f.geometry.coordinates).length;
 
 test("a loaded version serialises back to the same features", () => {
-  const body = toBody(fromVersion(v0()), "RF", []);
+  const body = toBody(fromVersion(v0()), []);
   assert.deepEqual(body.features, v0().features);
-  assert.deepEqual(Object.keys(body), ["labeller", "timing", "features"]);
+  assert.deepEqual(Object.keys(body), ["timing", "features"]);
 });
 
 test("moving a starting point makes it moved, and leaves new points new", () => {
@@ -96,7 +96,7 @@ test("split keeps the piece, note and prov on both halves", () => {
 test("new pieces are all new and have no piece id", () => {
   let fs = addPiece([], "back", [[0, 0], [1, 1]], "n");
   fs = addPiece(fs, "crosswalk", [[0, 0], [1, 0], [1, 1]]);
-  const [back, cw] = toBody(fs, "RF", []).features;
+  const [back, cw] = toBody(fs, []).features;
   assert.deepEqual(back.properties, { kind: "back", note: "n", prov: ["new", "new"] });
   assert.deepEqual(cw.geometry.coordinates[0], [[0, 0], [1, 0], [1, 1], [0, 0]]);
   assert.deepEqual(cw.properties.prov, ["new", "new", "new", "new"]);
@@ -107,7 +107,7 @@ test("new pieces are all new and have no piece id", () => {
 
 test("marks are boxes with seen and unsure, no prov; visible needs unsure", () => {
   let fs = addMark([], [[2, 3], [0, 1]], "trees", false, "oak");
-  const [mark] = toBody(fs, "RF", []).features;
+  const [mark] = toBody(fs, []).features;
   assert.deepEqual(mark.properties, { kind: "mark", note: "oak", seen: "trees", unsure: false });
   assert.deepEqual(mark.geometry.coordinates[0], [[0, 1], [2, 1], [2, 3], [0, 3], [0, 1]]);
   assert.throws(() => addMark([], [[0, 0], [1, 1]], "visible", false), /tick unsure/);
@@ -116,7 +116,7 @@ test("marks are boxes with seen and unsure, no prov; visible needs unsure", () =
   fs = updateFeature(fs, fs[0].id, { seen: "visible", unsure: true });
   assert.equal(fs[0].seen, "visible");
   assert.throws(() => moveVertex(fs, fs[0].id, 0, [5, 5]), /mark is a box/);
-  assert.equal(fromVersion(toBody(fs, "RF", []))[0].prov, undefined);
+  assert.equal(fromVersion(toBody(fs, []))[0].prov, undefined);
 });
 
 test("every operation keeps one prov entry per point", () => {

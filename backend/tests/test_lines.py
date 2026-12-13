@@ -12,8 +12,10 @@ from shapely.affinity import translate
 from shapely.geometry import LineString, Polygon, shape
 from shapely.ops import transform
 
+import accounts
 import lines
 import server
+from conftest import USER
 
 EPSG = 32616  # conftest's city.json
 TO_LL = Transformer.from_crs(EPSG, 4326, always_xy=True)
@@ -67,6 +69,19 @@ def lc(lines_dir, make_client):
     return make_client(LINES_BLIND_SHARE="0", LINES_PLANTED_SHARE="1")
 
 
+OTHER = "helper2"
+
+
+@pytest.fixture
+def other(lc, make_anonymous, auth_dir):
+    """A second account on the same data, logged in as OTHER."""
+    client = make_anonymous(LINES_BLIND_SHARE="0", LINES_PLANTED_SHARE="1")
+    store = accounts.Store(auth_dir)
+    store.use_code(store.make_code("invite", None, 1), OTHER, "another long password")
+    assert client.post("/api/auth/login", json={"username": OTHER, "password": "another long password"}).status_code == 200
+    return client
+
+
 def private(d: Path, name: str):
     return json.loads((d / "campaign_private" / name).read_text())
 
@@ -89,8 +104,8 @@ def a_mark(tid_index=0, seen="trees", unsure=False):
             "properties": {"kind": "mark", "seen": seen, "unsure": unsure, "note": ""}}
 
 
-def save(client, tid, features, etag, labeller="RF"):
-    body = {"labeller": labeller, "timing": [{"task": tid, "start": "2026-12-13T12:00:00Z",
+def save(client, tid, features, etag):
+    body = {"timing": [{"task": tid, "start": "2026-12-13T12:00:00Z",
                                               "end": "2026-12-13T12:05:00Z"}], "features": features}
     return client.put(f"/api/lines/task/{tid}", json=body, headers={"If-Match": etag})
 
@@ -240,9 +255,9 @@ def test_open_logged_the_first_time_only(lc, lines_dir, make_client):
 
 def test_save_status_codes_and_versions(lc, lines_dir):
     assert lc.put("/api/lines/task/nope", json={}, headers={"If-Match": '"v0"'}).status_code == 404
-    assert lc.put("/api/lines/task/t0", json={"labeller": "RF", "timing": [], "features": []}).status_code == 428
+    assert lc.put("/api/lines/task/t0", json={"timing": [], "features": []}).status_code == 428
     assert save(lc, "t0", [a_line()], '"stale"').status_code == 412
-    big = {"labeller": "RF", "timing": [], "features": [], "pad": "x" * (5 * 1024 * 1024)}
+    big = {"timing": [], "features": [], "pad": "x" * (5 * 1024 * 1024)}
     assert lc.put("/api/lines/task/t0", json=big, headers={"If-Match": '"v0"'}).status_code == 413
 
     r = save(lc, "t0", [a_line(), a_mark()], '"v0"')
@@ -250,7 +265,7 @@ def test_save_status_codes_and_versions(lc, lines_dir):
     file = lines_dir / "lines" / "t0" / "000001.json"
     assert r.headers["etag"] == f'"{hashlib.sha256(file.read_bytes()).hexdigest()}"'
     doc = json.loads(file.read_text())
-    assert (doc["version"], doc["state"], doc["labeller"], doc["blind"]) == (1, "in_progress", "RF", False)
+    assert (doc["version"], doc["state"], doc["labeller"], doc["blind"]) == (1, "in_progress", USER, False)
     assert len(doc["timing"]) == 1 and len(doc["features"]) == 2
     got = lc.get("/api/lines/task/t0")
     assert got.headers["etag"] == r.headers["etag"] and got.content == file.read_bytes()
@@ -261,7 +276,7 @@ def test_save_status_codes_and_versions(lc, lines_dir):
     assert save(lc, "t0", [], "W/" + r2.headers["etag"]).status_code == 200   # weak form accepted, as for the network
     rows = [r for r in log_rows(lines_dir) if r["action"] == "save"]
     assert [(r["from_version"], r["to_version"], r["labeller"], r["checks"]) for r in rows] == \
-        [(0, 1, "RF", None), (1, 2, "RF", None), (2, 3, "RF", None)]
+        [(0, 1, USER, None), (1, 2, USER, None), (2, 3, USER, None)]
 
 
 def bad(feature, **props):
@@ -295,15 +310,21 @@ def test_save_validation_reasons(lc, lines_dir, feature, words):
     assert not (lines_dir / "lines").exists()
 
 
+def test_the_labeller_is_the_account_not_the_body(lc, lines_dir):
+    body = {"labeller": "someone-else", "timing": [], "features": [a_line()]}
+    assert lc.put("/api/lines/task/t0", json=body, headers={"If-Match": '"v0"'}).status_code == 200
+    assert lc.get("/api/lines/task/t0").json()["labeller"] == USER
+    assert {r["labeller"] for r in log_rows(lines_dir) if r["task"] == "t0"} == {USER}   # the save and the open
+
+
 def test_save_rejects_non_finite_and_bad_bodies(lc):
-    nan = json.dumps({"labeller": "RF", "timing": [], "features": [a_line()]}).replace(
+    nan = json.dumps({"timing": [], "features": [a_line()]}).replace(
         json.dumps(a_line()["geometry"]["coordinates"][0][0]), "NaN", 1)
     assert "NaN" in nan
     r = lc.put("/api/lines/task/t0", content=nan, headers={"If-Match": '"v0"', "Content-Type": "application/json"})
     assert r.status_code == 400 and "coordinates must be" in r.json()["reasons"][0]
     assert lc.put("/api/lines/task/t0", content="not json", headers={"If-Match": '"v0"'}).status_code == 400
-    for body in ([], {"labeller": "", "timing": [], "features": []}, {"labeller": "RF", "timing": [{}], "features": []},
-                 {"labeller": "RF", "timing": [], "features": {}}):
+    for body in ([], {"timing": [{}], "features": []}, {"timing": [], "features": {}}):
         assert lc.put("/api/lines/task/t0", json=body, headers={"If-Match": '"v0"'}).status_code == 400
 
 
@@ -402,11 +423,11 @@ def test_submit_accepts_a_shifted_piece_moved_back(lines_dir, make_client):
 
 # ── History and restore ──────────────────────────────────────────────────────
 
-def test_history_and_restore(lc, lines_dir):
+def test_history_and_restore(lc, other, lines_dir):
     assert lc.get("/api/lines/task/t7/history").json() == []
     e1 = save(lc, "t7", [a_line(7)], '"v0"').headers["etag"]
-    e2 = save(lc, "t7", [a_line(7), a_line(7, "back", 35)], e1, labeller="AB").headers["etag"]
-    assert submit(lc, "t7").status_code == 200
+    e2 = save(other, "t7", [a_line(7), a_line(7, "back", 35)], e1).headers["etag"]
+    assert submit(other, "t7").status_code == 200
     etag = lc.get("/api/lines/task/t7").headers["etag"]
     assert lc.post("/api/lines/task/t7/restore/1").status_code == 428
     assert lc.post("/api/lines/task/t7/restore/1", headers={"If-Match": e2}).status_code == 412
@@ -414,11 +435,11 @@ def test_history_and_restore(lc, lines_dir):
     r = lc.post("/api/lines/task/t7/restore/1", headers={"If-Match": etag})
     assert r.status_code == 200 and r.json() == {"version": 4}
     doc = lc.get("/api/lines/task/t7").json()
-    assert (doc["state"], doc["labeller"], len(doc["features"])) == ("in_progress", "RF", 1)
+    assert (doc["state"], doc["labeller"], len(doc["features"])) == ("in_progress", USER, 1)
     hist = lc.get("/api/lines/task/t7/history").json()
     assert [(h["version"], h["labeller"], h["state"], h["action"]) for h in hist] == [
-        (1, "RF", "in_progress", "save"), (2, "AB", "in_progress", "save"),
-        (3, "AB", "submitted", "submit"), (4, "RF", "in_progress", "restore")]
+        (1, USER, "in_progress", "save"), (2, OTHER, "in_progress", "save"),
+        (3, OTHER, "submitted", "submit"), (4, USER, "in_progress", "restore")]
     assert all(h["saved"] for h in hist)
     # Restoring version 0 starts again from the served starting lines.
     r = lc.post("/api/lines/task/t7/restore/0", headers={"If-Match": r.headers["etag"]})
@@ -435,26 +456,26 @@ def test_history_and_restore(lc, lines_dir):
 
 # ── Export ───────────────────────────────────────────────────────────────────
 
-def test_export_in_trace_format(lc, lines_dir):
+def test_export_in_trace_format(lc, other, lines_dir):
     assert save(lc, "t8", [a_line(8), a_mark(8, "visible", True)], '"v0"').status_code == 200
     assert submit(lc, "t8").status_code == 200
-    assert save(lc, "t9", [a_line(9, "back", 35)], '"v0"', labeller="AB").status_code == 200   # not submitted
+    assert save(other, "t9", [a_line(9, "back", 35)], '"v0"').status_code == 200   # not submitted
     out = lc.get("/api/lines/export").json()
     meta = out["metadata"]
     campaign = json.loads((lines_dir / "campaign.json").read_text())
     assert out["type"] == "FeatureCollection"
-    assert (meta["area"], meta["labeller"], meta["reference"], meta["tool"]) == ("Testville", "RF", "v3", "stewards-lines")
+    assert (meta["area"], meta["labeller"], meta["reference"], meta["tool"]) == ("Testville", USER, "v3", "stewards-lines")
     assert meta["guide"] == "docs/REFERENCE_V3_GUIDE_2026-12-04.md" and meta["frame"].startswith("Cook County servers")
     assert meta["done"] == ["t8"] and meta["timing"][0]["task"] == "t8" and meta["saved"]
     assert meta["campaign_sha256"] == campaign["blind_sha256"]
     assert meta["tool_version"] == json.loads((server.REPO_ROOT / "package.json").read_text())["version"]
     line, mark = out["features"]
-    assert line["properties"] == {"kind": "curb", "note": "", "by": "RF", "task": "t8", "blind": False,
+    assert line["properties"] == {"kind": "curb", "note": "", "by": USER, "task": "t8", "blind": False,
                                   "prov": ["new", "new"], "length_m": pytest.approx(100, abs=0.01)}
-    assert mark["properties"] == {"kind": "mark", "note": "", "by": "RF", "task": "t8", "blind": False,
+    assert mark["properties"] == {"kind": "mark", "note": "", "by": USER, "task": "t8", "blind": False,
                                   "seen": "visible", "unsure": True}
 
-    assert submit(lc, "t9").status_code == 200
+    assert submit(other, "t9").status_code == 200
     assert lc.get("/api/lines/export").json()["metadata"]["labeller"] == "several"
 
 

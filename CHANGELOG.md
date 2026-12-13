@@ -10,7 +10,18 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 - Lines mode loads the County's 2025 photo live from its image server (256 px tiles, up to zoom 21) and hides the local photo tiles, so lines are drawn in the County's frame. The CSP allows `img.cookcountyil.gov` in `img-src` and `connect-src` (MapLibre fetches raster tiles).
 - No model layer in lines mode: the polygons and network mode's layers (Tile2Net's polygons and network, suggestions, heat map, tile borders, brush) and Street View are unmounted, so their layers and sources leave the map's style; they come back when the mode is left. A blind task refuses to open if any layer other than the base map, the photos and lines mode's own is in the style. Blind tasks say "Draw from the photo." only once opened.
 - `backend/requirements-dev.txt` names shapely and pyproj for the API tests. The API image copies `package.json`, whose version the export records.
+- Lines mode records the logged-in account as the labeller of every open, save, submit and restore; the page's initials box is gone, and a name sent in a save is ignored.
 - `backend/pipeline/prefill_lines.py` writes lines mode's `tasks.geojson` and `lines_prefill.geojson` into a prepared data folder (#25): it checks the tasks against the contract, refuses (or with `--drop-outside` drops) tasks outside the folder's tiles, and takes the starting curb, back and parkway lines from Tile2Net's sidewalk polygons, judged against OpenStreetMap's street centre lines and Tile2Net's road polygons, and the crosswalks from Tile2Net's crosswalk polygons, clipped to each task.
+
+## [1.1.0] - 2026-12-13
+
+### Added
+- Accounts with a login page instead of the browser's password popup. Accounts are made only with one-time invite codes (`python accounts.py invite`; also `users`, `reset` and `remove`), so strangers who reach the page cannot sign up. Passwords are kept as salted scrypt hashes and codes as SHA-256 hashes, in `AUTH_DIR` (the Docker volume `auth`).
+- Sessions are a signed cookie (HttpOnly, SameSite=Strict, 7 days, `Secure` with `COOKIE_SECURE=1`). Logging out ends the user's sessions on every device; a password reset or a removed account ends them too. Repeated wrong passwords are slowed (10 per name, 50 per address, in 15 minutes).
+- The page shows who is logged in with a **Log out** button, and if the session ends mid-work it says so and opens the login in a new tab, so unsaved work is kept.
+
+### Changed
+- The API checks the session on every `/api` and `/tiles` route except `/api/health` and the login routes; Caddy sends anyone not logged in to `/login.html` (`forward_auth`). HTTP basic auth and the `BASIC_AUTH_USER` and `BASIC_AUTH_HASH` settings are removed: after updating, make your first account with an invite code (README, step 6).
 
 ## [1.0.0] - 2026-12-13
 
@@ -63,5 +74,6 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 ### Removed
 - Compiled Python files (`__pycache__`) and a generated output folder that were committed by mistake.
 
-[Unreleased]: https://github.com/Renzo-Filho/sidewalk-stewards/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Renzo-Filho/sidewalk-stewards/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Renzo-Filho/sidewalk-stewards/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Renzo-Filho/sidewalk-stewards/compare/aa070d35460affcfce55e72fb31c771c8d6b9cf9...v1.0.0
