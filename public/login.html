@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Sidewalk Stewards: log in</title>
+    <link rel="stylesheet" href="/login.css" />
+    <script src="/login.js" defer></script>
+  </head>
+  <body>
+    <main class="card">
+      <img class="logo" src="/sidewalk-stewards.png" alt="" />
+      <h1>Sidewalk Stewards</h1>
+
+      <form id="login" autocomplete="on">
+        <h2>Log in</h2>
+        <label>User name <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required /></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required /></label>
+        <ul class="errors" role="alert"></ul>
+        <button type="submit">Log in</button>
+        <p class="switch">Have a code? <a href="#signup">Create an account or reset your password</a></p>
+      </form>
+
+      <form id="signup" autocomplete="on" hidden>
+        <h2>Create an account or reset your password</h2>
+        <p class="hint">Use the code you were sent. A reset code works only with your existing user name.</p>
+        <label>Code <input name="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" required /></label>
+        <label>User name <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false"
+               pattern="[a-z0-9][a-z0-9_.\-]{2,31}" title="3 to 32 characters: lower-case letters, digits, '.', '_' or '-'" required /></label>
+        <label>Password <input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="256" required /></label>
+        <label>Repeat the password <input name="repeat" type="password" autocomplete="new-password" required /></label>
+        <ul class="errors" role="alert"></ul>
+        <button type="submit">Continue</button>
+        <p class="switch"><a href="#login">Back to log in</a></p>
+      </form>
+
+      <p id="done" hidden>You are logged in. You can close this tab and go back to your work.</p>
+    </main>
+  </body>
+</html>

@@ -4,6 +4,14 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+- Accounts with a login page instead of the browser's password popup. Accounts are made only with one-time invite codes (`python accounts.py invite`; also `users`, `reset` and `remove`), so strangers who reach the page cannot sign up. Passwords are kept as salted scrypt hashes and codes as SHA-256 hashes, in `AUTH_DIR` (the Docker volume `auth`).
+- Sessions are a signed cookie (HttpOnly, SameSite=Strict, 7 days, `Secure` with `COOKIE_SECURE=1`). Logging out ends the user's sessions on every device; a password reset or a removed account ends them too. Repeated wrong passwords are slowed (10 per name, 50 per address, in 15 minutes).
+- The page shows who is logged in with a **Log out** button, and if the session ends mid-work it says so and opens the login in a new tab, so unsaved work is kept.
+
+### Changed
+- The API checks the session on every `/api` and `/tiles` route except `/api/health` and the login routes; Caddy sends anyone not logged in to `/login.html` (`forward_auth`). HTTP basic auth and the `BASIC_AUTH_USER` and `BASIC_AUTH_HASH` settings are removed: after updating, make your first account with an invite code (README, step 6).
+
 ## [1.0.0] - 2026-12-13
 
 ### Added
