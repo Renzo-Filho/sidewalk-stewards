@@ -6,8 +6,13 @@
 }
 
 :8080 {
-	basic_auth {
-		{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+	# Every request needs a session (a cookie the API signs), except the login
+	# page and the routes that make one. Without it, the API answers a redirect
+	# to /login.html for a page and 401 for data. The API checks the cookie again
+	# on every /api and /tiles request.
+	@private not path /login.html /login.js /login.css /sidewalk-stewards.png /api/health /api/auth/login /api/auth/signup
+	forward_auth @private unix//run/stewards/api.sock {
+		uri /api/auth/check
 	}
 
 	encode zstd gzip
@@ -30,8 +35,6 @@
 	@api path /api/* /tiles/*
 	handle @api {
 		reverse_proxy unix//run/stewards/api.sock {
-			# The API does not need the page's password.
-			header_up -Authorization
 			# encode appends -zstd or -gzip to the API's ETag; take it off the
 			# If-Match the page sends back, or every save would get 412.
 			header_up If-Match "-(zstd|gzip)\"" "\""
