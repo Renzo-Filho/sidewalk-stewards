@@ -4,6 +4,10 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [2.0.0-rc.1] - 2026-12-13
+
+Release candidate of lines mode, for a timed test before 2.0.0. Lines mode draws the reference's edge lines block by block, with controls on bias: a sealed blind sample, planted errors checked at submit, a record of where every point came from, and a bias report.
+
 ### Added
 - Lines mode's API (`backend/lines.py`, docs/lines.md): the task list, task versions with `ETag`/`If-Match`, the sealed campaign (blind tasks and planted errors drawn once from `LINES_SEED`, `LINES_BLIND_SHARE` and `LINES_PLANTED_SHARE`, kept in `campaign_private/` and never served), version 0 with the planted errors applied in the city's UTM zone, checked saves (400, 409, 412, 413, 428), submit with the "noticed" rule for planted errors (422 with reasons that never name the piece), history, restore, `lines_log.jsonl`, and the export in `trace.html`'s format (#26).
 - Lines mode in the page (docs/lines.md, #27): a third mode beside polygons and network, switched over the map. It lists the tasks, opens one at a time and zooms to it; draws and edits the four kinds (add a line or crosswalk, move, insert or delete a point, split a line, delete a piece) and the seen marks (a visible mark needs unsure), with a note per piece; keeps each point's `prov` (start, moved, new) and each piece's `piece`; undo and redo inside the task; a timer per task as in `trace.html` (drawing blocked while paused, pauses itself after 5 minutes idle, intervals `{task, start, end}`); Save (`If-Match`; 412 offers to reload; refusals shown with the server's reasons), Submit (saves, then submits; 422 reasons shown as given), the history with Restore (version 0 included), and the export download. Unit tests for the drawing model (`src/utils/linesModel.test.js`).
@@ -77,6 +81,7 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 ### Removed
 - Compiled Python files (`__pycache__`) and a generated output folder that were committed by mistake.
 
-[Unreleased]: https://github.com/Renzo-Filho/sidewalk-stewards/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Renzo-Filho/sidewalk-stewards/compare/v2.0.0-rc.1...HEAD
+[2.0.0-rc.1]: https://github.com/Renzo-Filho/sidewalk-stewards/compare/v1.1.0...v2.0.0-rc.1
 [1.1.0]: https://github.com/Renzo-Filho/sidewalk-stewards/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Renzo-Filho/sidewalk-stewards/compare/aa070d35460affcfce55e72fb31c771c8d6b9cf9...v1.0.0
