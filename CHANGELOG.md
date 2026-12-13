@@ -4,6 +4,8 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-13
+
 ### Added
 - Continuous integration: the front end is linted and built, and the API tests run, on every push and pull request.
 - The API serves the city's data folder (`DATA_DIR`): `GET /api/health`, `/api/config` (from `city.json`), `/api/data/network` and `/api/data/polygons` (with a strong `ETag`), `/api/data/meta/{name}`, and the display tiles at `/tiles/{z}/{x}/{y}.jpg`, so the separate tile server is no longer needed.
@@ -52,3 +54,6 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 
 ### Removed
 - Compiled Python files (`__pycache__`) and a generated output folder that were committed by mistake.
+
+[Unreleased]: https://github.com/Renzo-Filho/sidewalk-stewards/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Renzo-Filho/sidewalk-stewards/compare/aa070d35460affcfce55e72fb31c771c8d6b9cf9...v1.0.0
