@@ -50,7 +50,10 @@ A task version (`lines/<task>/<version>.json`):
                "properties": {"kind": "curb", "piece": "p17", "prov": ["start", "moved", "new"], "note": ""}}]}
 ```
 
-- `state` is `"in_progress"` or `"submitted"`.
+- `state` is `"in_progress"` or `"submitted"`; version 0, built by the server and never written, is `"new"` with `labeller` and `saved` null, `timing` empty and the ETag `"v0"`.
+- `action` (`save`, `submit` or `restore`) says what made the version.
+- A save keeps only the properties listed here; `labeller` is 1 to 64 characters. A refused save answers 400 `{"reasons": [...]}`.
+- Submit takes no body: it checks and seals the current version, so the page saves first.
 - `prov` has one entry per vertex: per point for a LineString, and per point of the outer ring for a Polygon, the closing point included.
   - `start`: the starting line's point, not moved.
   - `moved`: the starting line's point, moved.
@@ -63,12 +66,12 @@ A task version (`lines/<task>/<version>.json`):
 
 | Method and path | Behaviour |
 |---|---|
-| `GET /api/lines/tasks` | `{"campaign": <campaign.json>, "tasks": [{"id", "type", "street", "blind", "state": "new" \| "in_progress" \| "submitted", "version": int \| null, "bbox": [w, s, e, n]}]}`. The blind list file itself is never served; each task carries only its own `blind` flag |
+| `GET /api/lines/tasks` | `{"campaign": <campaign.json>, "tasks": [{"id", "type", "street", "blind", "state": "new" \| "in_progress" \| "submitted", "version": int \| null, "bbox": [w, s, e, n], "outline": <GeoJSON geometry>}]}`. The page draws `outline`, the shape the 30 m check uses. The blind list file itself is never served; each task carries only its own `blind` flag |
 | `GET /api/lines/task/{id}` | The current version, with `ETag` (quoted sha256 of the version file's bytes). A task never opened returns version 0, which is never written: for a prefilled task, its starting pieces with the planted errors applied and `prov` all `start`; for a blind task, no features. ETag of version 0 is `"v0"`. Logs `open` the first time |
 | `PUT /api/lines/task/{id}` | Body `{"labeller", "timing", "features"}`. `If-Match` is required: 428 without it, 412 if out of date. Each feature is validated: kind, geometry type, finite coordinates, `prov` length, `seen` values, every point within 30 m of the task outline. Answers 400 with the reasons, or 413 above 5 MB. On success it writes the next version and answers `{"version": n}` with the new `ETag`. A submitted task cannot be saved (409) until it is restored |
 | `POST /api/lines/task/{id}/submit` | Needs `If-Match` for the current version. Checks: at least one line; every point inside the outline (30 m tolerance); every planted piece noticed. On success: the state becomes `submitted` (a new version), 200 `{"version": n}`. Otherwise 422 `{"reasons": [...]}`. A reason never names which piece was planted; it says "a starting line was left unchecked: look again at every line". Each planted check is logged |
 | `GET /api/lines/task/{id}/history` | `[{"version", "saved", "labeller", "state", "action"}]` |
-| `POST /api/lines/task/{id}/restore/{version}` | Needs `If-Match` for the current version. Copies that version to a new version with state `in_progress`; logs `restore` |
+| `POST /api/lines/task/{id}/restore/{version}` | Needs `If-Match` for the current version. Copies that version's drawing to a new version with state `in_progress`, keeping the current version's `timing` (time worked is never lost); logs `restore`. Version 0 can be restored. Restoring is how a submitted task is opened again |
 | `GET /api/lines/export` | Every submitted task's latest version as one FeatureCollection in `trace.html`'s format (below) |
 
 **Noticed** (planted errors): a planted piece is noticed when any of these holds:
@@ -93,7 +96,7 @@ A task version (`lines/<task>/<version>.json`):
 ```
 
 - `seen` and `unsure` appear on marks only.
-- `length_m` is given on lines only, in metres, measured in the city's UTM zone.
+- `length_m` is given on lines and crosswalks (a crosswalk's outline), in metres, measured in the city's UTM zone; never on marks.
 - `by` is the labeller of the task's latest version.
 
 ## Page

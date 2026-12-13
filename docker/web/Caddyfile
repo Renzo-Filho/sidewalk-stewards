@@ -17,8 +17,10 @@
 		X-Frame-Options SAMEORIGIN
 		Referrer-Policy strict-origin-when-cross-origin
 		# MapLibre runs its workers from blob: URLs; the basemap comes from Carto;
-		# the Google Maps/Street View allowlist follows Google's CSP guide.
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval' blob: https://*.googleapis.com https://*.gstatic.com *.google.com https://*.ggpht.com *.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://*.googleapis.com https://*.gstatic.com *.google.com *.googleusercontent.com https://*.ggpht.com; connect-src 'self' data: blob: https://*.basemaps.cartocdn.com https://*.googleapis.com *.google.com https://*.gstatic.com; font-src 'self' https://fonts.gstatic.com; frame-src *.google.com; worker-src 'self' blob:; child-src blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+		# lines mode's photo comes from the County's image server (MapLibre fetches
+		# raster tiles, so it is in connect-src too); the Google Maps/Street View
+		# allowlist follows Google's CSP guide.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval' blob: https://*.googleapis.com https://*.gstatic.com *.google.com https://*.ggpht.com *.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://img.cookcountyil.gov https://*.googleapis.com https://*.gstatic.com *.google.com *.googleusercontent.com https://*.ggpht.com; connect-src 'self' data: blob: https://*.basemaps.cartocdn.com https://img.cookcountyil.gov https://*.googleapis.com *.google.com https://*.gstatic.com; font-src 'self' https://fonts.gstatic.com; frame-src *.google.com; worker-src 'self' blob:; child-src blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 		-Server
 	}
 
