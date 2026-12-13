@@ -4,6 +4,10 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+- Lines mode's API (`backend/lines.py`, docs/lines.md): the task list, task versions with `ETag`/`If-Match`, the sealed campaign (blind tasks and planted errors drawn once from `LINES_SEED`, `LINES_BLIND_SHARE` and `LINES_PLANTED_SHARE`, kept in `campaign_private/` and never served), version 0 with the planted errors applied in the city's UTM zone, checked saves (400, 409, 412, 413, 428), submit with the "noticed" rule for planted errors (422 with reasons that never name the piece), history, restore, `lines_log.jsonl`, and the export in `trace.html`'s format (#26).
+- `backend/requirements-dev.txt` names shapely and pyproj for the API tests. The API image copies `package.json`, whose version the export records.
+
 ## [1.0.0] - 2026-12-13
 
 ### Added
