@@ -29,6 +29,8 @@ RUN groupadd -o -g "$GID" stewards && useradd -o -m -u "$UID" -g "$GID" stewards
 
 WORKDIR /app/backend
 COPY backend/ ./
+# The lines export records the page's version (package.json) as tool_version.
+COPY package.json /app/package.json
 # Folders the model scripts write to at run time: Tile2Net caches its imagery
 # coverage index inside its package, and apply_model.py writes its topology
 # project to ./outputs. /run/stewards holds the API's socket; a new volume
