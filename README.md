@@ -239,7 +239,7 @@ Set another `PORT` in `.env` and use it in the tunnel.
 - **Basic auth is only safe over an SSH tunnel or HTTPS.** Without encryption, the password crosses the network in plain text with every request.
 - **Never publish the page on `0.0.0.0` without TLS.** The default `BIND_ADDRESS=127.0.0.1` keeps it reachable only from the server itself, which is all the SSH tunnel needs. To serve it to a network, put a reverse proxy with an HTTPS certificate in front of the `web` container.
 - **Anyone with the password can change the data.** They can overwrite the network and start GPU jobs. Share the login only with people who should edit, and include `backups/` in your backups.
-- **The API has no login of its own.** It is not published to the host; only the `web` container reaches it. Do not add a `ports:` entry to `api`.
+- **The API has no login of its own.** It is not published on a host port, so other computers reach it only through `web` and its password. Users and processes on the server itself can still reach it at the `api` container's address on the Docker network, without the password ([#15](https://github.com/Renzo-Filho/sidewalk-stewards/issues/15)): on a shared server, treat every account on it as able to edit. Do not add a `ports:` entry to `api`.
 - **Restrict the Google key.** It is built into the page's JavaScript, so anyone who loads the page can read it. In Google Cloud, restrict it to the site's address (HTTP referrers) and to the Maps JavaScript API and Street View Static API.
 - **Keep `.env` private.** It is git-ignored and kept out of the Docker images; do not commit it.
 
