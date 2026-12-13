@@ -83,6 +83,23 @@ simplified to 0.2 m, and pieces shorter than 2 m (lines) or with half a perimete
 Each piece gets a `piece` id unique in the file (`p1`, `p2`, ...). The 45°, 1 m, 2 m and 0.2 m are starting values; the
 script prints the pieces and length per kind, the tasks without any line and the time taken.
 
+## Bias report
+
+`bias_report.py` reports the controls on bias for lines mode from the data folder and an export (the page's
+**Export** button, or `GET /api/lines/export`). It needs only the standard library, plus `shapely` and `pyproj` for
+the anchoring comparison.
+
+```bash
+python backend/pipeline/bias_report.py --data ~/stewards/data/mycity --export lines_export_2026-12-13.geojson [--json]
+```
+
+| Section | Read from | Rule |
+|---|---|---|
+| Planted errors noticed | `lines_log.jsonl` (submit rows), `lines_prefill.geojson` (each piece's kind) | Only each planted piece's **first** check counts: a later submit follows the "left unchecked" message, so it is prompted. Given by change (`shift 0.5 m`, `shift 1 m`, `shift 2 m`, `shorten 3 m`, `lengthen 3 m`), by kind and by person (the account that submitted). Also the number of submits refused for an unchecked line. |
+| Points by origin | The export's lines and crosswalks on prefilled tasks | Share of points `start`, `moved` and `new`, by kind and by person (the task's `by`). A crosswalk's closing point counts like its others. Blind tasks are left out: all their points are `new`. |
+| Minutes per 100 m | The export's `timing` and `length_m` | Per task: the minutes of its intervals, and the length of its curb, back and parkway lines. Sums of minutes over sums of metres, blind against prefilled and by person. Tasks without timed minutes are listed and left out. |
+| Anchoring | The export's lines, `lines_prefill.geojson`, `city.json` (`epsg_utm`) | Median distance (metres, UTM) from each point of a submitted curb, back or parkway line to Tile2Net's starting line of the same kind in the same task, for blind tasks and for prefilled ones; prefilled minus blind is the pull towards Tile2Net. **Withheld until `reference_frozen.json` is in the data folder**: it scores Tile2Net against the drawing, so it waits until the reference is frozen. |
+
 ## The Dorchester sample
 
 The original team's sample city, Dorchester (Boston), is not prepared from Tile2Net's outputs: it is assembled from

@@ -30,6 +30,8 @@ DATA_DIR/
   lines/<task id>/<version>.json   one file per saved version; version is an integer, 1, 2, ... (zero-padded to 6 digits in the name)
   lines_log.jsonl             one JSON object per line: {"time", "labeller", "task", "action", "from_version", "to_version", "checks"}
                               action: "open" | "save" | "submit" | "restore"; checks: the submit checks (null otherwise)
+  reference_frozen.json       written by hand once the reference is frozen; until then the bias report
+                              (backend/pipeline/bias_report.py) withholds its anchoring comparison
 ```
 
 `campaign.json`:
