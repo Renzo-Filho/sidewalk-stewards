@@ -1,303 +1,241 @@
 # Sidewalk Stewards
- 
+
 ![Sidewalk Stewards](./public/sidewalk-stewards.png)
- 
+
 Stewards is a visual analytics tool for detecting, verifying, and repairing pedestrian network errors from aerial imagery through an interactive human-in-the-loop workflow.
 
-> **About the included data and model**
->
-> The `stewards_files` package distributed with this repository contains **sample data for a single neighborhood in Boston (Dorchester) only**.
->
-> The package also includes a **placeholder model** (untrained / minimally trained weights) so that the training and inference interactions in the UI function end-to-end.
+This repository is a fork of [urban-toolkit/sidewalk-stewards](https://github.com/urban-toolkit/sidewalk-stewards). It keeps Stewards' method and interface and makes the tool easier to install, run on a server, and point at a new city.
 
----
+## What this fork changes
 
-## Prerequisites
+Release 1.0.0 ("Stewards live") changes how Stewards is set up and served, not how it detects or repairs errors. The full list is in [CHANGELOG.md](CHANGELOG.md).
 
-Before setting up Stewards, make sure you have the following installed:
+- **One data folder per city.** The settings name a single folder (`DATA_DIR`) instead of eleven absolute paths. The API serves the network, the polygons, the per-tile measures and the map tiles from it, so the separate tile server is gone.
+- **Saving goes through the API.** Saving the network worked only with the Vite development server. The API now saves it, refuses a save made from an outdated copy, and keeps a backup of every earlier version.
+- **Training runs cannot collide.** Each run writes its own model file, and the API refuses a second training or apply job while one is running.
+- **Docker deployment.** One command starts the page and the API on a GPU machine, behind a password.
+- **New cities.** The scripts that prepare a city's data folder are in the repository ([backend/pipeline/README.md](backend/pipeline/README.md)), and the city's settings (name, map centre, UTM zone) live in its `city.json`.
 
-| Requirement | Version | Notes |
+## Contents
+
+- [Quick start with Docker](#quick-start-with-docker)
+- [Local development without Docker](#local-development-without-docker)
+- [The data folder](#the-data-folder)
+- [The API](#the-api)
+- [Preparing a new city](#preparing-a-new-city)
+- [Troubleshooting](#troubleshooting)
+- [Security notes](#security-notes)
+- [Credits](#credits)
+
+## Quick start with Docker
+
+Two containers run the tool:
+
+| Container | What it does | Port |
 |---|---|---|
-| Node.js | ≥ 20.19.0 | Required by Vite/React |
-| npm | ≥ 8.0.0 | Bundled with Node.js |
-| Python | ≥ 3.9 | For the backend and tile server |
-| pip | latest | For Python dependencies |
-| Google Maps API Key | — | Required for Street View integration |
+| `web` | Serves the built page with [Caddy](https://caddyserver.com/), asks for a password, and passes `/api/*` and `/tiles/*` to `api` | Published on `127.0.0.1:8080` |
+| `api` | The FastAPI server and the PyTorch/Tile2Net model scripts, on the GPU | `8001`, inside Docker only |
 
----
+### Requirements
 
-## Repository Structure
+- A Linux machine with an NVIDIA GPU and driver 595 or newer (the image uses CUDA 13.2). Without a GPU, delete the line `gpus: all` from `docker-compose.yml`; training then runs on the CPU, slowly.
+- Docker with Compose (tested with Docker 29 and Compose 5.6) and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
+- About 15 GB of disk for the images, plus the data folder (Dorchester: about 530 MB).
 
-After cloning and placing all required files, your project should look like this:
+### 1. Get the code
 
-```
-stewards/
-├── .env                          ← You create this (see Step 3)
-├── public/
-│   ├── polygons.geojson          ← Global sidewalk polygons
-│   └── network.geojson           ← Global pedestrian network
-├── src/                          ← React frontend source
-├── backend/
-│   ├── server.py                 ← FastAPI server entry point
-│   ├── requirements.txt
-│   └── stewards_files/
-│       ├── map_tiles/            ← Raster map tiles for the tile server
-│       └── boston/
-│           ├── tiles/            ← Sample satellite imagery tiles for Dorchester, Boston
-│           ├── masks_tile2net_polygons/   ← tile2net prediction masks (Dorchester sample)
-│           ├── masks_confidence/          ← Confidence score masks (Dorchester sample)
-│           ├── masks_groundtruth_polygons/ ← Ground-truth polygon masks (Dorchester sample)
-│           └── stewards_scripts/
-│               ├── train_from_suggestions.py
-│               ├── apply_model.py
-│               ├── helper_scripts/
-│               └── output/       ← Placeholder model weights; trained checkpoints saved here
-└── vite.config.js
-```
----
- 
-## Step 0 — Create a Conda Environment and Install tile2net
- 
-It is strongly recommended to run Stewards inside a dedicated conda environment. tile2net is not available on PyPI and must be installed from source before the rest of the Python dependencies.
- 
-**Create and activate the environment:**
- 
 ```bash
-conda create -n stewards python=3.10
+git clone https://github.com/Renzo-Filho/sidewalk-stewards.git
+cd sidewalk-stewards
+```
+
+### 2. Prepare a data folder
+
+The data folder holds one city; its layout is described in [The data folder](#the-data-folder). For the Dorchester (Boston) sample, [backend/pipeline/README.md](backend/pipeline/README.md) explains how to build it from the original team's release asset ([stewards_files.zip](https://github.com/urban-toolkit/sidewalk-stewards/releases/tag/v1.0-data), 535 MB: tiles, masks and a placeholder model) and the files in `samples/dorchester/`. For another city, see [Preparing a new city](#preparing-a-new-city).
+
+The included model is a placeholder (untrained or minimally trained weights): training and applying a model work end to end, but its corrections mean little until you train it.
+
+### 3. Write `.env`
+
+```bash
+cp .env.example .env
+```
+
+Then edit `.env`:
+
+- `DATA_PATH`: the data folder on this machine.
+- `STEWARDS_UID` and `STEWARDS_GID`: the owner of the data folder (`id -u` and `id -g`). The API runs as this user, so it can write models and backups.
+- `BASIC_AUTH_USER` and `BASIC_AUTH_HASH`: the login for the page. Make the hash with
+
+  ```bash
+  docker run --rm -it caddy:2-alpine caddy hash-password
+  ```
+
+  and paste it **in single quotes** (`BASIC_AUTH_HASH='$2a$14$...'`); without them Docker Compose reads the `$` signs as variables.
+- `VITE_GOOGLE_MAPS_KEY` (optional): a Google Maps key for Street View. Without it, the Street View panel says it is not configured.
+
+Every setting is described in [.env.example](.env.example).
+
+### 4. Start
+
+```bash
+docker compose up -d --build
+docker compose ps        # api should become "healthy" within a minute
+```
+
+The first build downloads the PyTorch image (about 3.3 GB, 10 GB on disk) and takes several minutes.
+
+### 5. Open the page
+
+The page is published on `127.0.0.1:8080` of the server only. From your own computer, open an SSH tunnel:
+
+```bash
+ssh -N -L 8080:127.0.0.1:8080 user@server
+```
+
+and browse to <http://localhost:8080>. The browser asks for the login from step 3.
+
+### Day-to-day commands
+
+| Task | Command |
+|---|---|
+| Follow the logs | `docker compose logs -f api` (or `web`) |
+| Stop | `docker compose down` |
+| Update to a new version | `git pull && docker compose up -d --build` |
+| Change the password | New hash in `.env`, then `docker compose up -d` |
+| Change the Google key | New key in `.env`, then `docker compose up -d --build web` (the key is built into the page) |
+| Check that the GPU is visible | `docker compose run --rm api python -c "import torch; print(torch.cuda.is_available())"` |
+
+## Local development without Docker
+
+You need Node.js 20.19 or newer (22 recommended) and Python 3.11 or 3.12 (Tile2Net needs 3.11 or newer).
+
+**Python environment.** Use a dedicated environment (conda or venv). Install PyTorch first, with the build for your GPU from [pytorch.org](https://pytorch.org/get-started/locally/); then Tile2Net, which is not on PyPI, from the commit this fork is tested with; then the server's dependencies:
+
+```bash
+conda create -n stewards python=3.12
 conda activate stewards
-```
- 
-**Clone and install tile2net from source:**
- 
-```bash
-git clone https://github.com/VIDA-NYU/tile2net.git
-cd tile2net
-pip install -e .
-cd ..
-```
- 
-> Keep the `tile2net/` folder wherever you cloned it — the `-e` flag installs it in editable mode, so the folder must remain in place. You do not need to place it inside the Stewards project directory.
- 
-> All subsequent steps assume the `stewards` conda environment is active. Run `conda activate stewards` at the start of every session before launching any of the three processes.
- 
----
-
-## Step 1 — Clone the Repository
-
-```bash
-git clone https://github.com/urban-toolkit/sidewalk-stewards.git
-cd stewards
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu132   # pick yours on pytorch.org
+pip install "tile2net @ https://github.com/VIDA-NYU/tile2net/archive/c737a4e8c8b907ee3c80739673c67140ce95483d.tar.gz"
+pip install -r backend/requirements.txt
 ```
 
----
+**Settings.** Copy `.env.example` to `.env` and set `DATA_DIR` to your data folder (a relative path starts at the repository root). The deployment block at the end of `.env.example` is read only by Docker Compose; `VITE_GOOGLE_MAPS_KEY` is read by both.
 
-## Step 2 — Download and Place the Data Folder
- 
-The `stewards_files` folder (~600 MB) contains the sample data for the Dorchester neighborhood of Boston along with a placeholder model. It is distributed as a release asset on GitHub due to file size.
- 
-> **Warning:** If you have a previous version of `stewards_files/` in `./backend/`, delete it entirely before extracting the new archive. Do not merge or overwrite — remove the old folder first to avoid stale files causing conflicts.
-> ```bash
-> rm -rf backend/stewards_files
-> ```
- 
-**Option A — Command line** (from the project root):
-
-```bash
-# Download
-curl -L -o backend/stewards_files.zip \
-  https://github.com/urban-toolkit/sidewalk-stewards/releases/download/v1.0-data/stewards_files.zip
-
-# Unzip into ./backend/
-unzip backend/stewards_files.zip -d backend/
-
-# Clean up
-rm backend/stewards_files.zip
-```
-
-**Option B — Manual:** Download `stewards_files.zip` from the [Releases page](https://github.com/urban-toolkit/sidewalk-stewards/releases/tag/v1.0-data), unzip it, and move the resulting `stewards_files/` folder into `./backend/`.
-
-After extraction the structure should be:
-
-```
-stewards_files/
-├── map_tiles/                      ← Used by the tile server (port 8000)
-└── boston/
-    ├── tiles/                      ← Dorchester sample only
-    ├── masks_tile2net_polygons/    ← Dorchester sample only
-    ├── masks_confidence/           ← Dorchester sample only
-    ├── masks_groundtruth_polygons/ ← Dorchester sample only
-    └── stewards_scripts/
-        ├── train_from_suggestions.py
-        ├── apply_model.py
-        ├── helper_scripts/
-        └── output/                 ← Placeholder model weights live here
-```
-
----
-
-## Step 3 — Create Your `.env` File
-
-Create a file named `.env` in the **project root** (`stewards/.env`). This file configures all local file paths and your Google Maps API key.
-
-```dotenv
-# ── Satellite tile directories ──
-TILES_DIR=C:/Users/your_user/path/to/stewards/backend/stewards_files/boston/tiles
-
-# ── tile2net prediction mask directory ──
-T2N_DIR=C:/Users/your_user/path/to/stewards/backend/stewards_files/boston/masks_tile2net_polygons
-
-# ── Confidence score mask directory ──
-CONF_DIR=C:/Users/your_user/path/to/stewards/backend/stewards_files/boston/masks_confidence
-
-# ── Ground-truth polygon mask directory ──
-GT_DIR=C:/Users/your_user/path/to/stewards/backend/stewards_files/boston/masks_groundtruth_polygons
-
-# ── Global GeoJSON files (served from /public) ──
-ORIGINAL_POLYGONS=C:/Users/your_user/path/to/stewards/public/polygons.geojson
-ORIGINAL_NETWORK=C:/Users/your_user/path/to/stewards/public/network.geojson
-OUTPUT_POLYGONS=C:/Users/your_user/path/to/stewards/public/polygons.geojson
-OUTPUT_NETWORK=C:/Users/your_user/path/to/stewards/public/network.geojson
-
-
-# ── Directory where trained model checkpoints are saved ──
-TRANED_MODEL_OUTPUT=C:/Users/your_user/path/to/stewards/backend/stewards_files/boston/stewards_scripts/output
-
-# ── Helper scripts directory (training utilities) ──
-HELPERS_PATH=C:/Users/your_user/path/to/stewards/backend/stewards_files/boston/stewards_scripts/helper_scripts
-
-# ── Stewards ML scripts directory ──
-SCRIPT_PATH=C:/Users/your_user/path/to/stewards/backend/stewards_files/boston/stewards_scripts
-
-# ── Google Maps API key (for Street View) ──
-VITE_GOOGLE_MAPS_KEY=your_google_maps_api_key_here
-```
-
-> **Windows & macOS:** Use forward slashes (`/`) in all paths. Python handles them correctly on all platforms, including Windows.
-
-> **Important:** All paths must be **absolute, full paths** — not relative paths or bare directory names.
-
----
-
-## Step 4 — Install Frontend Dependencies
-
-From the **project root**:
-
-```bash
-npm install
-```
-
-This installs React, MapLibre GL JS, Vite, and all other frontend dependencies.
-
----
-
-## Step 5 — Install Python Dependencies
-
-From the **`./backend`** folder:
+**Run the API** (terminal 1):
 
 ```bash
 cd backend
-pip install -r requirements.txt
+uvicorn server:app --host 127.0.0.1 --port 8001
 ```
 
-This installs FastAPI, Uvicorn, geopandas, pyogrio, PyTorch, and all other backend dependencies.
+Add `--reload` while you edit the server; do not use it in production.
 
-> **Note:** If you are on a system with multiple Python environments (e.g., conda), make sure you are installing into the correct environment that will be used to run the server.
-
----
-
-## Step 6 — Run the Application
-
-Stewards requires **three processes running simultaneously**, each in its own terminal. Start them in the order listed below.
-
----
-
-### Terminal 1 — Frontend Dev Server
-
-From the **project root**:
+**Run the page** (terminal 2, from the repository root):
 
 ```bash
+npm ci
 npm run dev
 ```
 
-Starts the Vite development server. The app will be available at:
+Open <http://localhost:5173>. Vite passes `/api` and `/tiles` to the API on port 8001.
 
-```
-http://localhost:5173
-```
-
----
-
-### Terminal 2 — Backend API Server
-
-From the **`./backend`** folder:
+Before a pull request, run what CI runs:
 
 ```bash
-cd backend
-uvicorn server:app --reload --port 8001
+npm test && npm run lint && npm run build
+pip install -r backend/requirements-dev.txt && pytest -q backend/tests
 ```
 
-Starts the FastAPI server that handles training and inference requests. The API runs at:
+## The data folder
+
+`DATA_DIR` (in Docker, the folder `DATA_PATH` mounted at `/data`) holds one city:
 
 ```
-http://localhost:8001
+DATA_DIR/
+  city.json                     {"name": str, "center": [lon, lat], "zoom": number, "epsg_utm": int, "bbox": [west, south, east, north]}
+  map_tiles/{z}/{x}/{y}.jpg     display tiles, zoom 16-19, 256 px
+  tiles/{x}_{y}.jpg             model tiles, zoom 19, 256 px
+  masks_tile2net_polygons/{x}_{y}.png
+  masks_confidence/{x}_{y}.png
+  polygons.geojson              Tile2Net polygons (n_suggestion 0) + suggestions (1, 2, ...), with tile_id
+  network.geojson               Tile2Net network, every edge with f_type
+  meta/meta_z16_8x8.json        per-tile measures; list only tiles that have imagery
+  meta/meta_z18_2x2.json
+  models/                       one .pt file per training run (suggestion_model_<UTC timestamp>.pt); the newest is used; a placeholder model may be present
+  backups/                      earlier versions of network.geojson and polygons.geojson (timestamped)
 ```
 
-> The Vite dev server proxies `/api/*` requests to this port automatically — no additional configuration needed.
+The folder is git-ignored when it sits at `./data`. Never commit imagery, masks, models or `.env`.
 
----
+## The API
 
-### Terminal 3 — Map Tile Server
+The page calls these with relative URLs.
 
-From the **project root**:
+| Method and path | Behaviour |
+|---|---|
+| `GET /api/health` | `{"status": "ok", "data_dir": bool, "model": "<newest model file name>" or null}` |
+| `GET /api/config` | the content of `city.json` |
+| `GET /api/data/network`, `GET /api/data/polygons` | the GeoJSON, with a strong `ETag` (quoted sha256 hex of the file bytes) and `Cache-Control: no-cache` |
+| `GET /api/data/meta/meta_z16_8x8`, `GET /api/data/meta/meta_z18_2x2` | the measure files; any other name is 404 |
+| `POST /api/save-network` | body: a GeoJSON FeatureCollection; header `If-Match: <etag>` required (428 without it); 412 if the current file's ETag differs; otherwise atomic write, previous file copied to `backups/`, response `{"ok": true, "features": n}` with the new `ETag` header; bodies over 50 MiB get 413 |
+| `POST /api/train`, `GET /api/train/status/{job_id}` | trains a model from the selected suggestions; 409 while any GPU job (train or apply) runs; epochs from the setting `TRAIN_EPOCHS` (default 200) |
+| `POST /api/apply-model`, `GET /api/apply-model/status/{job_id}` | applies the newest model to the selected tiles; 409 while any GPU job runs; 400 if no model exists; replaces `polygons.geojson` and `network.geojson` only on success, after a backup |
+| `GET /tiles/{z}/{x}/{y}.jpg` | display tiles from `DATA_DIR/map_tiles/` |
 
-```bash
-python -m http.server 8000 --directory ./backend/stewards_files/map_tiles
-```
+The model scripts receive the city's UTM zone in the environment variable `STEWARDS_EPSG_UTM`.
 
-Serves the raster map tile files used as the base map. Tiles are requested by the frontend at:
+## Preparing a new city
 
-```
-http://localhost:8000/{z}/{x}/{y}.png
-```
-
----
-
-## Verifying the Setup
-
-Once all three processes are running, open your browser at **http://localhost:5173**.
-
-You should see:
-- The map loads with raster tiles from the tile server.
-- Sidewalk polygon overlays are visible on the map.
-- The sidebar shows tile cards at the appropriate zoom levels.
-
-If anything fails to load, check the browser console and each terminal for error messages.
-
----
+[backend/pipeline/README.md](backend/pipeline/README.md) explains how to turn zoom-19 aerial tiles and Tile2Net's outputs (polygons, network, per-pixel probabilities) into a complete data folder: display tiles, model tiles, masks, suggestions, the per-tile measures and `city.json`. Point `DATA_PATH` (Docker) or `DATA_DIR` (development) at the new folder and restart: `docker compose up -d`.
 
 ## Troubleshooting
 
-**Map tiles are blank or show a 404**  
-Confirm the tile server (Terminal 3) is running and that `./backend/stewards_files/map_tiles/` exists and contains tile files in `{z}/{x}/{y}.png` format.
+**`docker compose up` stops with "set BASIC_AUTH_USER in .env" (or `BASIC_AUTH_HASH`).**
+There is no `.env` next to `docker-compose.yml`, or the setting is empty. See step 3.
 
-**Polygons or network don't appear**  
-Confirm that `public/polygons.geojson` and `public/network.geojson` exist at the project root.
+**The `web` container keeps restarting; its log mentions `base64-decoding password` or `username and password cannot be empty`.**
+The hash was mangled. Put it in single quotes in `.env`, then check it with `docker compose config | grep BASIC_AUTH_HASH`: it should start with `$$2a$$14$$` (Compose prints each `$` doubled).
 
-**Backend returns a 500 error on training or inference**  
-Check that all `.env` paths are correct and point to existing directories. Confirm that `stewards_scripts/` contains `train_from_suggestions.py` and `apply_model.py`, and that Python dependencies are installed in the same environment used to run Uvicorn.
+**The browser keeps asking for the password.**
+The user name or password does not match the hash. Make a new hash and run `docker compose up -d`.
 
-**Encoding error on Windows during training or inference**  
-Ensure you are using Python ≥ 3.9. The backend explicitly sets `encoding="utf-8"` on all subprocesses, but older Python versions may ignore this on some Windows configurations.
+**`/api/...` requests return 502.**
+The `api` container is not running or not ready. Check `docker compose ps` and `docker compose logs api`. A common cause is a wrong `DATA_PATH`; the health check shows whether the API found the folder: `curl -u <user> http://localhost:8080/api/health` through the tunnel.
 
-**Street View panel does not load**  
-Confirm that `VITE_GOOGLE_MAPS_KEY` is set correctly in `.env` and that the key has the **Maps JavaScript API** and **Street View Static API** enabled in the Google Cloud Console.
+**`could not select device driver "nvidia"`, or `torch.cuda.is_available()` is `False`.**
+Install the NVIDIA Container Toolkit and restart Docker. Check the driver with `nvidia-smi`: the image needs driver 595 or newer. With an older driver, change the base image in `docker/api/Dockerfile` to a `pytorch/pytorch` tag with an older CUDA version.
 
----
+**Training or saving fails with `Permission denied`.**
+The API cannot write to the data folder. Set `STEWARDS_UID` and `STEWARDS_GID` to the folder's owner (`stat -c '%u %g' <folder>`), then rebuild: `docker compose up -d --build api`.
 
-## Port Reference
+**Training or applying a model fails on a machine without internet access.**
+Both need it once per new `api` container: training downloads the ImageNet weights of the model's ResNet-34 encoder from Hugging Face, and applying lets Tile2Net build its index of imagery sources from online map servers.
 
-| Service | Port | Start from |
-|---|---|---|
-| Frontend (Vite) | 5173 | Project root |
-| Backend API (FastAPI) | 8001 | `./backend/` |
-| Map Tile Server | 8000 | Project root |
+**A save fails with 412.**
+Someone (or another tab) saved the network after you loaded it. The page offers to reload the current version; repeat your edits on it. Earlier versions are in `backups/`.
+
+**A save fails with 413.**
+The network is larger than 50 MiB, the limit of both the web server and the API.
+
+**The map tiles are blank.**
+Check that `map_tiles/{z}/{x}/{y}.jpg` exists in the data folder for zoom levels 16 to 19.
+
+**The Street View panel says it is not configured, or Google shows an error.**
+The key is built into the page: set `VITE_GOOGLE_MAPS_KEY` and rebuild `web`. The key needs the Maps JavaScript API and the Street View Static API enabled, and its website restriction must include the address you open the page at (for example `http://localhost:8080/*` when you use the tunnel).
+
+**Port 8080 is already in use on the server.**
+Set another `PORT` in `.env` and use it in the tunnel.
+
+## Security notes
+
+- **Basic auth is only safe over an SSH tunnel or HTTPS.** Without encryption, the password crosses the network in plain text with every request.
+- **Never publish the page on `0.0.0.0` without TLS.** The default `BIND_ADDRESS=127.0.0.1` keeps it reachable only from the server itself, which is all the SSH tunnel needs. To serve it to a network, put a reverse proxy with an HTTPS certificate in front of the `web` container.
+- **Anyone with the password can change the data.** They can overwrite the network and start GPU jobs. Share the login only with people who should edit, and include `backups/` in your backups.
+- **The API has no login of its own.** It is not published to the host; only the `web` container reaches it. Do not add a `ports:` entry to `api`.
+- **Restrict the Google key.** It is built into the page's JavaScript, so anyone who loads the page can read it. In Google Cloud, restrict it to the site's address (HTTP referrers) and to the Maps JavaScript API and Street View Static API.
+- **Keep `.env` private.** It is git-ignored and kept out of the Docker images; do not commit it.
+
+## Credits
+
+Sidewalk Stewards was designed and built by its original authors at [urban-toolkit](https://github.com/urban-toolkit); the original repository is [urban-toolkit/sidewalk-stewards](https://github.com/urban-toolkit/sidewalk-stewards). This fork keeps their method, interface and sample data. The pedestrian networks come from [Tile2Net](https://github.com/VIDA-NYU/tile2net). The basemap is © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, © [CARTO](https://carto.com/).
