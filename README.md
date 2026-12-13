@@ -40,7 +40,7 @@ Two containers run the tool:
 
 - A Linux machine with an NVIDIA GPU and driver 595 or newer (the image uses CUDA 13.2). Without a GPU, delete the line `gpus: all` from `docker-compose.yml`; training then runs on the CPU, slowly.
 - Docker with Compose (tested with Docker 29 and Compose 5.6) and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
-- About 15 GB of disk for the images, plus the data folder (Dorchester: about 530 MB).
+- About 15 GB of disk for the images, plus the data folder (Dorchester: about 560 MB, and 535 MB for its download).
 
 ### 1. Get the code
 
@@ -51,7 +51,14 @@ cd sidewalk-stewards
 
 ### 2. Prepare a data folder
 
-The data folder holds one city; its layout is described in [The data folder](#the-data-folder). For the Dorchester (Boston) sample, [backend/pipeline/README.md](backend/pipeline/README.md) explains how to build it from the original team's release asset ([stewards_files.zip](https://github.com/urban-toolkit/sidewalk-stewards/releases/tag/v1.0-data), 535 MB: tiles, masks and a placeholder model) and the files in `samples/dorchester/`. For another city, see [Preparing a new city](#preparing-a-new-city).
+The data folder holds one city; its layout is described in [The data folder](#the-data-folder). For the Dorchester (Boston) sample, build it from the original team's release asset ([stewards_files.zip](https://github.com/urban-toolkit/sidewalk-stewards/releases/tag/v1.0-data), 535 MB: tiles, masks and a placeholder model) and the files in `samples/dorchester/`, as [backend/pipeline/README.md](backend/pipeline/README.md#the-dorchester-sample) explains (needs Python 3 with `numpy` and `Pillow`):
+
+```bash
+curl -LO https://github.com/urban-toolkit/sidewalk-stewards/releases/download/v1.0-data/stewards_files.zip
+python3 backend/pipeline/build_dorchester.py stewards_files.zip data/dorchester
+```
+
+The zip can be deleted afterwards. For another city, see [Preparing a new city](#preparing-a-new-city).
 
 The included model is a placeholder (untrained or minimally trained weights): training and applying a model work end to end, but its corrections mean little until you train it.
 
@@ -63,7 +70,7 @@ cp .env.example .env
 
 Then edit `.env`:
 
-- `DATA_PATH`: the data folder on this machine.
+- `DATA_PATH`: the data folder on this machine (`./data/dorchester` for the sample).
 - `STEWARDS_UID` and `STEWARDS_GID`: the owner of the data folder (`id -u` and `id -g`). The API runs as this user, so it can write models and backups.
 - `BASIC_AUTH_USER` and `BASIC_AUTH_HASH`: the login for the page. Make the hash with
 

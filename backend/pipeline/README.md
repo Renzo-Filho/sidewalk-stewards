@@ -1,7 +1,8 @@
 # Preparing a city
 
 `prepare_city.py` turns zoom-19 photo tiles and Tile2Net's outputs into a data folder (`DATA_DIR`) that the server
-serves. `compare_city.py` compares a prepared folder with a reference one, for example the Dorchester sample.
+serves. `compare_city.py` compares a prepared folder with a reference one, for example the Dorchester sample. `build_dorchester.py` builds
+the Dorchester sample ([below](#the-dorchester-sample)).
 
 ## Inputs
 
@@ -28,8 +29,9 @@ flock ~/stewards/gpu.lock python backend/pipeline/prepare_city.py \
     --sam3 ~/models/sam3-offline
 ```
 
-It needs `numpy`, `Pillow`, `shapely`, `geopandas`, `rasterio`, and for the suggestions the model scripts'
-dependencies (`generate_suggestions.py` imports `torch` and `segmentation-models-pytorch` through its helpers).
+It needs `numpy`, `Pillow`, `shapely`, `geopandas`, `rasterio`, for the suggestions the model scripts'
+dependencies (`generate_suggestions.py` imports `torch` and `segmentation-models-pytorch` through its helpers), and
+for `--sam3` also `transformers`.
 
 ## Outputs
 
@@ -47,6 +49,30 @@ The folder layout the server reads (see the interface in the issues): `city.json
 | `polygons.geojson` | `generate_suggestions.py`, run with the city's UTM zone, on the polygons clipped to the tiles' extent: Tile2Net's sidewalks per zoom-18 tile (`n_suggestion` 0) and the suggestions (1, 2, ...). When the polygons include roads, `--filter_across_roads` drops suggestions that cross them (paper, section V-D). |
 | `network.geojson` | Tile2Net's network clipped to the tiles' extent, with `f_type`. |
 | `meta/*.json` | One record per zoom-18 or zoom-16 tile that has imagery: `tile_id`, `k`, `children_1x1`, the measures (mean over the children). |
+
+## The Dorchester sample
+
+The original team's sample city, Dorchester (Boston), is not prepared from Tile2Net's outputs: it is assembled from
+their release asset `stewards_files.zip` and the files in `samples/dorchester/`. From the repository root, with
+Python 3, `numpy` and `Pillow` (about 560 MB of disk for the folder):
+
+```bash
+curl -LO https://github.com/urban-toolkit/sidewalk-stewards/releases/download/v1.0-data/stewards_files.zip
+python3 backend/pipeline/build_dorchester.py stewards_files.zip data/dorchester
+```
+
+| Output | From |
+|---|---|
+| `map_tiles/`, `tiles/`, `masks_tile2net_polygons/` | The asset's `map_tiles/tiles/`, `boston/tiles/` and `boston/masks_tile2net_polygons/`, unchanged. |
+| `masks_confidence/` | The asset's grey masks `boston/masks_confidence/<x>_<y>.png`; its colour `*_prob_mask.png` files are left out. |
+| `models/suggestion_model_00000000T000000Z_placeholder.pt` | The asset's `boston/outputs/suggestion_model.pt`, the placeholder model. |
+| `polygons.geojson`, `network.geojson`, `meta/` | `samples/dorchester/`. |
+| Missing display tiles | The asset has no z18, z17 or z16 tile where a child is missing (100, 96 and 50 tiles), which hid those places from the page. They are made from their z19 children as `prepare_city.py` makes them, black where a child is missing. |
+| `city.json` | Name "Dorchester, Boston", centre (-71.06, 42.3), zoom 13, `epsg_utm` 32619, and the tiles' extent as `bbox`. |
+| `backups/`, `READY` | An empty folder; one line of counts, written last. |
+
+The rest of the asset is not used: `boston/masks_groundtruth_polygons/`, `boston/outputs/corrected_*.geojson`, the
+old copies of the model scripts, and the authors' pyramid and measure files in `map_tiles/`.
 
 ## How the measures were rebuilt
 
