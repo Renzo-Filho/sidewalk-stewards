@@ -192,7 +192,7 @@ def test_private_files_never_served(lines_dir, make_client):
             assert word not in text
     listed = client.get("/api/lines/tasks").json()["tasks"]
     assert sorted(t["id"] for t in listed if t["blind"]) == blind
-    assert set(listed[0]) == {"id", "type", "street", "blind", "state", "version", "bbox"}
+    assert set(listed[0]) == {"id", "type", "street", "blind", "state", "version", "bbox", "outline"}
 
 
 # ── Version 0 ────────────────────────────────────────────────────────────────
@@ -422,12 +422,15 @@ def test_history_and_restore(lc, lines_dir):
     assert all(h["saved"] for h in hist)
     # Restoring version 0 starts again from the served starting lines.
     r = lc.post("/api/lines/task/t7/restore/0", headers={"If-Match": r.headers["etag"]})
-    assert len(lc.get("/api/lines/task/t7").json()["features"]) == 4
+    doc = lc.get("/api/lines/task/t7").json()
+    assert len(doc["features"]) == 4
+    assert len(doc["timing"]) == 1   # version 0 has no timing, but the time already worked is kept
     rows = [r for r in log_rows(lines_dir) if r["action"] == "restore"]
     assert [(r["from_version"], r["to_version"]) for r in rows] == [(3, 4), (4, 5)]
     tasks = {t["id"]: t for t in lc.get("/api/lines/tasks").json()["tasks"]}
     assert (tasks["t7"]["state"], tasks["t7"]["version"]) == ("in_progress", 5)
     assert (tasks["t8"]["state"], tasks["t8"]["version"]) == ("new", None)
+    assert tasks["t7"]["outline"]["type"] == "Polygon"   # the shape the 30 m check uses
 
 
 # ── Export ───────────────────────────────────────────────────────────────────

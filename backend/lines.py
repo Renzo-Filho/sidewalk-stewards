@@ -395,7 +395,7 @@ def make_router(s) -> APIRouter:
             state = json.loads(version_path(tid, versions[-1]).read_bytes())["state"] if versions else "new"
             out.append({"id": tid, "type": t["type"], "street": t["street"], "blind": tid in blind,
                         "state": state, "version": versions[-1] if versions else None,
-                        "bbox": list(t["outline"].bounds)})
+                        "bbox": list(t["outline"].bounds), "outline": mapping(t["outline"])})
         return {"campaign": c, "tasks": out}
 
     @router.get("/task/{tid}")
@@ -507,8 +507,9 @@ def make_router(s) -> APIRouter:
             else:
                 raise HTTPException(status_code=404, detail="No such version.")
             labeller = source["labeller"] or doc["labeller"]
+            # The time already worked stays: only the drawing goes back.
             new = {**source, "version": n + 1, "state": "in_progress", "labeller": labeller, "saved": now(),
-                   "action": "restore"}
+                   "timing": doc["timing"], "action": "restore"}
             data = write_version(tid, new)
             log(labeller, tid, "restore", n, n + 1)
         return answer(new, data)
