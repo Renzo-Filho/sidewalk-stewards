@@ -6,6 +6,7 @@ Settings come from the environment or the repo-root .env (see .env.example).
 """
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -31,8 +32,35 @@ load_dotenv(REPO_ROOT / ".env")
 MAX_SAVE_BYTES = 50 * 1024 * 1024
 DATA_FILES = {"network": "network.geojson", "polygons": "polygons.geojson"}
 META_NAMES = {"meta_z16_8x8", "meta_z18_2x2"}
-TILE_ID_RE = re.compile(r"^\d+_\d+$")
+# Used with fullmatch: "$" would also accept a trailing newline, and \d any Unicode digit.
+TILE_ID_RE = re.compile(r"[0-9]+_[0-9]+")
 EPOCH_RE = re.compile(r"Epoch\s+(\d+)/(\d+)")
+
+
+def _is_line(coords) -> bool:
+    """A list of positions, each [lon, lat, ...] of finite numbers (json.loads accepts NaN)."""
+    return isinstance(coords, list) and all(
+        isinstance(p, list) and len(p) >= 2
+        and all(type(c) is int or (type(c) is float and math.isfinite(c)) for c in p)
+        for p in coords
+    )
+
+
+def is_network_feature(f) -> bool:
+    """A Feature the page and the model scripts can read back: a (Multi)LineString."""
+    if not (isinstance(f, dict) and f.get("type") == "Feature"):
+        return False
+    if not isinstance(f.get("properties"), (dict, type(None))):
+        return False
+    g = f.get("geometry")
+    if not isinstance(g, dict):
+        return False
+    if g.get("type") == "LineString":
+        return _is_line(g.get("coordinates"))
+    if g.get("type") == "MultiLineString":
+        lines = g.get("coordinates")
+        return isinstance(lines, list) and all(_is_line(line) for line in lines)
+    return False
 
 
 @dataclass(frozen=True)
@@ -226,15 +254,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         try:
             fc = json.loads(body)
-        except ValueError:
+        except (ValueError, RecursionError):  # RecursionError: nesting too deep
             raise HTTPException(status_code=400, detail="Body is not valid JSON.")
+        # A bad network on disk breaks the page and the model scripts for everyone.
         if not (
             isinstance(fc, dict)
             and fc.get("type") == "FeatureCollection"
             and isinstance(fc.get("features"), list)
-            and all(isinstance(f, dict) and f.get("type") == "Feature" for f in fc["features"])
+            and all(is_network_feature(f) for f in fc["features"])
         ):
-            raise HTTPException(status_code=400, detail="Expected a GeoJSON FeatureCollection of Features.")
+            raise HTTPException(
+                status_code=400,
+                detail="Expected a GeoJSON FeatureCollection of LineString or MultiLineString Features.",
+            )
 
         def check_and_write() -> None:
             target = data_dir / DATA_FILES["network"]
@@ -379,7 +411,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not tile_ids:
             raise HTTPException(status_code=400, detail="No tile IDs provided.")
         # Tile IDs go on the script's command line: allow only "x_y" so none can pass as an option.
-        if not isinstance(tile_ids, list) or not all(isinstance(t, str) and TILE_ID_RE.match(t) for t in tile_ids):
+        if not isinstance(tile_ids, list) or not all(isinstance(t, str) and TILE_ID_RE.fullmatch(t) for t in tile_ids):
             raise HTTPException(status_code=400, detail='Tile IDs must look like "x_y" (zoom-18 tile numbers).')
         model = newest_model(models_dir)
         if model is None:
