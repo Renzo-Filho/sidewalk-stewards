@@ -35,6 +35,10 @@ services:
       TRAIN_EPOCHS: ${TRAIN_EPOCHS:-200}
       AUTH_DIR: /auth
       COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      # Lines mode's campaign: read once, when the campaign is sealed (docs/lines.md).
+      LINES_SEED: ${LINES_SEED:-1213}
+      LINES_BLIND_SHARE: ${LINES_BLIND_SHARE:-0.2}
+      LINES_PLANTED_SHARE: ${LINES_PLANTED_SHARE:-0.1}
     volumes:
       - ${DATA_PATH:-./data}:/data
       - api-socket:/run/stewards
