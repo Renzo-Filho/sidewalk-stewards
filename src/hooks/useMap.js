@@ -88,6 +88,8 @@ export function useMap(center, zoom) {
     map.on("zoomend", syncState);
 
     mapRef.current = map;
+    // For checks of the map's state in the browser (npm run dev only).
+    if (import.meta.env.DEV) window.stewardsMap = map;
     // Signals MapView to mount its children (the layer hooks) now, synchronously,
     // after its own map effects, so the layers stack in the same order as before.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the map is an external object; this state only marks it as created

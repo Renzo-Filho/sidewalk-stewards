@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect } from "react";
+import { createPortal } from "react-dom";
 import { useMap } from "../hooks/useMap";
 import { useHeatmap } from "../hooks/useHeatmap";
 import { useNetworkEditor } from "../hooks/useNetworkEditor";
@@ -93,9 +94,32 @@ function TileSelectorOverlay({ mapRef, selectedTiles, previewTiles, brushActive 
 }
 
 
-export function MapView({
-  center,
-  zoom,
+// The map and its left pane. children(mapProps) renders the mode's map layers and
+// right pane; a mode puts its map overlays into mapProps.pane with createPortal.
+export function MapView({ center, zoom, children }) {
+  const { mapContainerRef, mapRef, mapReady, bounds, mapZoom, flyToTile, fitToTile } = useMap(center, zoom);
+  const [pane, setPane] = useState(null);
+
+  return (
+    <>
+      <div ref={setPane} className="leftPane" style={{ position: "relative" }}>
+        <div ref={mapContainerRef} className="map" />
+      </div>
+
+      {mapReady && pane && children({ bounds, mapZoom, flyToTile, fitToTile, mapRef, pane })}
+    </>
+  );
+}
+
+// The polygons and network mode's own map layers (heat map, network editor, Street
+// View) and their overlays. Lines mode unmounts it, which removes those layers.
+// children({ dirty, saving, handleSave }) renders the rest of the mode one render
+// later, so its layers stack above these, as in v1.0.0, also when the mode is
+// mounted again after lines mode.
+export function ModelMapLayers({
+  mapRef,
+  pane,
+  mapZoom,
   networkData,
   reloadNetwork,
   meta2x2,
@@ -108,7 +132,6 @@ export function MapView({
   onToggleDraw,
   children,
 }) {
-  const { mapContainerRef, mapRef, mapReady, bounds, mapZoom, flyToTile, fitToTile } = useMap(center, zoom);
   const [heatmapOn, setHeatmapOn] = useState(true);
 
   const valueRange = useHeatmap(mapRef, meta2x2, sortKey, heatmapOn && mapZoom < 16, filterIds);
@@ -125,73 +148,82 @@ export function MapView({
 
   const isMicro = mapZoom >= MICRO_ZOOM;
 
+  const [ready, setReady] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- runs once, after this component's map effects
+  useEffect(() => setReady(true), []);
+  // MapLibre ignores its ResizeObserver's first report: resize once the right pane is there (issue #19).
+  useLayoutEffect(() => {
+    if (ready) mapRef.current?.resize();
+  }, [ready, mapRef]);
+
   return (
     <>
-      <div className="leftPane" style={{ position: "relative" }}>
-        <div ref={mapContainerRef} className="map" />
+      {createPortal(
+        <>
+          <TileSelectorOverlay
+            mapRef={mapRef}
+            selectedTiles={selectedTiles ?? new Set()}
+            previewTiles={previewTiles   ?? new Set()}
+            brushActive={brushActive}
+          />
 
-        <TileSelectorOverlay
-          mapRef={mapRef}
-          selectedTiles={selectedTiles ?? new Set()}
-          previewTiles={previewTiles   ?? new Set()}
-          brushActive={brushActive}
-        />
+          <NetworkEditorMenu
+            contextMenu={contextMenu}
+            setContextMenu={setContextMenu}
+            splitEdge={splitEdge}
+            deleteNode={deleteNode}
+          />
 
-        <NetworkEditorMenu
-          contextMenu={contextMenu}
-          setContextMenu={setContextMenu}
-          splitEdge={splitEdge}
-          deleteNode={deleteNode}
-        />
-
-        {mapZoom < 16 && (
-          <div className="mapOverlayControl">
-            <label className="toggleLabel">
-              <span className="toggleText">Heatmap</span>
-              <span
-                className={`toggleTrack ${heatmapOn ? "on" : ""}`}
-                onClick={() => setHeatmapOn((v) => !v)}
-              >
-                <span className="toggleThumb" />
-              </span>
-            </label>
-          </div>
-        )}
-
-        {heatmapOn && mapZoom < 16 && (
-          <div className="mapLegend">
-            <div className="legendTitle">{sortKey}</div>
-            <div className="legendBar" />
-            <div className="legendLabels">
-              <span>{formatValue(valueRange.min)}</span>
-              <span>{formatValue(valueRange.max)}</span>
+          {mapZoom < 16 && (
+            <div className="mapOverlayControl">
+              <label className="toggleLabel">
+                <span className="toggleText">Heatmap</span>
+                <span
+                  className={`toggleTrack ${heatmapOn ? "on" : ""}`}
+                  onClick={() => setHeatmapOn((v) => !v)}
+                >
+                  <span className="toggleThumb" />
+                </span>
+              </label>
             </div>
-          </div>
-        )}
+          )}
 
-        {isMicro && (
-          <button
-            className={`drawPolygonBtn${isDrawing ? " active" : ""}`}
-            onClick={onToggleDraw}
-            title={isDrawing ? "Cancel drawing (Esc)" : "Draw polygon"}
-          >
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none"
-              stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">
-              <polygon points="8,1 14,5 14,11 8,15 2,11 2,5" />
-              <circle cx="8"  cy="1"  r="1.5" fill="currentColor" stroke="none" />
-              <circle cx="14" cy="5"  r="1.5" fill="currentColor" stroke="none" />
-              <circle cx="14" cy="11" r="1.5" fill="currentColor" stroke="none" />
-              <circle cx="8"  cy="15" r="1.5" fill="currentColor" stroke="none" />
-              <circle cx="2"  cy="11" r="1.5" fill="currentColor" stroke="none" />
-              <circle cx="2"  cy="5"  r="1.5" fill="currentColor" stroke="none" />
-            </svg>
-          </button>
-        )}
+          {heatmapOn && mapZoom < 16 && (
+            <div className="mapLegend">
+              <div className="legendTitle">{sortKey}</div>
+              <div className="legendBar" />
+              <div className="legendLabels">
+                <span>{formatValue(valueRange.min)}</span>
+                <span>{formatValue(valueRange.max)}</span>
+              </div>
+            </div>
+          )}
 
-        <StreetViewPanel panel={svPanel} onClose={closeSV} onPanoChange={onPanoChange} />
-      </div>
+          {isMicro && (
+            <button
+              className={`drawPolygonBtn${isDrawing ? " active" : ""}`}
+              onClick={onToggleDraw}
+              title={isDrawing ? "Cancel drawing (Esc)" : "Draw polygon"}
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none"
+                stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">
+                <polygon points="8,1 14,5 14,11 8,15 2,11 2,5" />
+                <circle cx="8"  cy="1"  r="1.5" fill="currentColor" stroke="none" />
+                <circle cx="14" cy="5"  r="1.5" fill="currentColor" stroke="none" />
+                <circle cx="14" cy="11" r="1.5" fill="currentColor" stroke="none" />
+                <circle cx="8"  cy="15" r="1.5" fill="currentColor" stroke="none" />
+                <circle cx="2"  cy="11" r="1.5" fill="currentColor" stroke="none" />
+                <circle cx="2"  cy="5"  r="1.5" fill="currentColor" stroke="none" />
+              </svg>
+            </button>
+          )}
 
-      {mapReady && children({ bounds, mapZoom, flyToTile, fitToTile, mapRef, dirty, saving, handleSave })}
+          <StreetViewPanel panel={svPanel} onClose={closeSV} onPanoChange={onPanoChange} />
+        </>,
+        pane,
+      )}
+
+      {ready && children({ dirty, saving, handleSave })}
     </>
   );
 }

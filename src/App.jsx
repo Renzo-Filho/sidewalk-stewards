@@ -1,5 +1,8 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
-import { MapView } from "./components/Map";
+import { createPortal } from "react-dom";
+import { MapView, ModelMapLayers } from "./components/Map";
+import { ModeSwitch } from "./components/ModeSwitch";
+import { LinesWorkspace } from "./components/LinesWorkspace";
 import { useMetadata, fetchJson } from "./hooks/useMetadata";
 import { useNetworkData } from "./hooks/useNetworkData";
 import { useTiles } from "./hooks/useTiles";
@@ -151,6 +154,8 @@ export default function App() {
   const [selectedKeys,      setSelectedKeys]      = useState(new Set());
   const [editedSuggestions, setEditedSuggestions] = useState(new Map());
   const [isDrawing,         setIsDrawing]         = useState(false);
+  // "model": polygons and network (v1.0.0); "lines": lines mode (docs/lines.md).
+  const [mode,              setMode]              = useState("model");
 
   const resolveFeature = useCallback((key) => {
     if (editedSuggestions.has(key)) return editedSuggestions.get(key);
@@ -267,45 +272,63 @@ export default function App() {
         </div>
       )}
 
-      {config && <MapView
-        center={config.center}
-        zoom={config.zoom}
-        networkData={networkData}
-        reloadNetwork={reloadNetwork}
-        meta2x2={meta2x2}
-        sortKey={sortKey}
-        filterIds={macroFilterIds}
-        brushActive={tileSelector.brushActive}
-        selectedTiles={tileSelector.selectedTiles}
-        previewTiles={tileSelector.previewTiles}
-        isDrawing={isDrawing}
-        onToggleDraw={() => setIsDrawing((v) => !v)}
-      >
-        {(mapProps) => (
-          <Workspace
-            {...mapProps}
+      {config && <MapView center={config.center} zoom={config.zoom}>
+        {(mapProps) => mode === "lines" ? (
+          <LinesWorkspace {...mapProps} onLeave={() => setMode("model")} />
+        ) : (
+          <ModelMapLayers
+            mapRef={mapProps.mapRef}
+            pane={mapProps.pane}
+            mapZoom={mapProps.mapZoom}
             networkData={networkData}
-            meta8x8={meta8x8}
+            reloadNetwork={reloadNetwork}
             meta2x2={meta2x2}
             sortKey={sortKey}
-            setSortKey={setSortKey}
-            macroFilterIds={macroFilterIds}
-            setMacroFilterIds={setMacroFilterIds}
-            tileSelector={tileSelector}
-            suggestions={suggestions}
-            selectedKeys={selectedKeys}
-            setSelectedKeys={setSelectedKeys}
-            editedSuggestions={editedSuggestions}
-            setEditedSuggestions={setEditedSuggestions}
-            selectedFeatures={selectedFeatures}
-            editingFeaturesMap={editingFeaturesMap}
+            filterIds={macroFilterIds}
+            brushActive={tileSelector.brushActive}
+            selectedTiles={tileSelector.selectedTiles}
+            previewTiles={tileSelector.previewTiles}
             isDrawing={isDrawing}
-            setIsDrawing={setIsDrawing}
-            trainingPhase={trainingPhase}
-            trainingProgress={trainingProgress}
-            handleTrainClick={handleTrainClick}
-            handleTrainDismiss={handleTrainDismiss}
-          />
+            onToggleDraw={() => setIsDrawing((v) => !v)}
+          >
+            {(editorProps) => (
+              <>
+                {createPortal(
+                  <ModeSwitch mode="model" onChange={() => {
+                    if (editorProps.dirty && !confirm("The network has unsaved edits. Leave them and open lines mode?")) return;
+                    setIsDrawing(false);
+                    setMode("lines");
+                  }} />,
+                  mapProps.pane,
+                )}
+                <Workspace
+                  {...mapProps}
+                  {...editorProps}
+                  networkData={networkData}
+                  meta8x8={meta8x8}
+                  meta2x2={meta2x2}
+                  sortKey={sortKey}
+                  setSortKey={setSortKey}
+                  macroFilterIds={macroFilterIds}
+                  setMacroFilterIds={setMacroFilterIds}
+                  tileSelector={tileSelector}
+                  suggestions={suggestions}
+                  selectedKeys={selectedKeys}
+                  setSelectedKeys={setSelectedKeys}
+                  editedSuggestions={editedSuggestions}
+                  setEditedSuggestions={setEditedSuggestions}
+                  selectedFeatures={selectedFeatures}
+                  editingFeaturesMap={editingFeaturesMap}
+                  isDrawing={isDrawing}
+                  setIsDrawing={setIsDrawing}
+                  trainingPhase={trainingPhase}
+                  trainingProgress={trainingProgress}
+                  handleTrainClick={handleTrainClick}
+                  handleTrainDismiss={handleTrainDismiss}
+                />
+              </>
+            )}
+          </ModelMapLayers>
         )}
       </MapView>}
     </div>
