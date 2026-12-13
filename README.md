@@ -34,7 +34,7 @@ Two containers run the tool:
 | Container | What it does | Port |
 |---|---|---|
 | `web` | Serves the built page with [Caddy](https://caddyserver.com/), asks for a password, and passes `/api/*` and `/tiles/*` to `api` | Published on `127.0.0.1:8080` |
-| `api` | The FastAPI server and the PyTorch/Tile2Net model scripts, on the GPU | `8001`, inside Docker only |
+| `api` | The FastAPI server and the PyTorch/Tile2Net model scripts, on the GPU | None: a Unix socket in the volume `api-socket`, shared with `web` only |
 
 ### Requirements
 
@@ -214,7 +214,7 @@ The `api` container is not running or not ready. Check `docker compose ps` and `
 Install the NVIDIA Container Toolkit and restart Docker. Check the driver with `nvidia-smi`: the image needs driver 595 or newer. With an older driver, change the base image in `docker/api/Dockerfile` to a `pytorch/pytorch` tag with an older CUDA version.
 
 **Training or saving fails with `Permission denied`.**
-The API cannot write to the data folder. Set `STEWARDS_UID` and `STEWARDS_GID` to the folder's owner (`stat -c '%u %g' <folder>`), then rebuild: `docker compose up -d --build api`.
+The API cannot write to the data folder. Set `STEWARDS_UID` and `STEWARDS_GID` to the folder's owner (`stat -c '%u %g' <folder>`), then rebuild: `docker compose up -d --build api`. If the API then stops at start with `Permission denied` on `/run/stewards/api.sock`, the socket volume still belongs to the old user: `docker compose down -v` (it removes only that volume, not the data folder) and `docker compose up -d`.
 
 **Training or applying a model fails on a machine without internet access.**
 Both need it once per new `api` container: training downloads the ImageNet weights of the model's ResNet-34 encoder from Hugging Face, and applying lets Tile2Net build its index of imagery sources from online map servers.
@@ -239,7 +239,7 @@ Set another `PORT` in `.env` and use it in the tunnel.
 - **Basic auth is only safe over an SSH tunnel or HTTPS.** Without encryption, the password crosses the network in plain text with every request.
 - **Never publish the page on `0.0.0.0` without TLS.** The default `BIND_ADDRESS=127.0.0.1` keeps it reachable only from the server itself, which is all the SSH tunnel needs. To serve it to a network, put a reverse proxy with an HTTPS certificate in front of the `web` container.
 - **Anyone with the password can change the data.** They can overwrite the network and start GPU jobs. Share the login only with people who should edit, and include `backups/` in your backups.
-- **The API has no login of its own.** It is not published on a host port, so other computers reach it only through `web` and its password. Users and processes on the server itself can still reach it at the `api` container's address on the Docker network, without the password ([#15](https://github.com/Renzo-Filho/sidewalk-stewards/issues/15)): on a shared server, treat every account on it as able to edit. Do not add a `ports:` entry to `api`.
+- **The API has no login of its own, and no network port.** In Docker it listens only on a Unix socket in the volume `api-socket`, which only `web` mounts (read-only), so every request passes the page's password. Named volumes live under `/var/lib/docker`, which other accounts on the server cannot read; members of the `docker` group can, but they control every container anyway. Do not add a `ports:` entry or a TCP `--port` to `api`. In local development the API listens on `127.0.0.1:8001` without a login: run it only on your own machine.
 - **Restrict the Google key.** It is built into the page's JavaScript, so anyone who loads the page can read it. In Google Cloud, restrict it to the site's address (HTTP referrers) and to the Maps JavaScript API and Street View Static API.
 - **Keep `.env` private.** It is git-ignored and kept out of the Docker images; do not commit it.
 
