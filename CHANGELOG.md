@@ -44,6 +44,7 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 - React hooks are no longer called inside the `MapView` render callback (S13); `npm run lint` reports no errors or warnings.
 - The page no longer probes every zoom-16 tile at start (S17); the measure files list only tiles with imagery.
 - Map layers added after the map has loaded no longer go missing while tiles are still loading (#8). The hooks waited for MapLibre's `load` event whenever `isStyleLoaded()` was false, but that is also false while tiles load, and `load` fires only once: leaving the macro view during tile loading lost the brush-selection fill, and starting to draw a polygon or the heat map's first draw could hit the same race. All layer hooks now share one check (`src/utils/mapLoad.js`).
+- The map is no longer drawn at the full window width behind the right pane. MapLibre ignores the first size change its ResizeObserver reports, and the right pane appeared before that first report, so the canvas stayed twice as wide as the map pane (1279 px in a 639 px pane at 1280×720): the city centre sat at the pane's right edge, and the map's bounds, which choose the tiles listed in the right pane, covered an area half of which was hidden. The map is resized once the pane is there.
 
 ### Removed
 - Compiled Python files (`__pycache__`) and a generated output folder that were committed by mistake.
