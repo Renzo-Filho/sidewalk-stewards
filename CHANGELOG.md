@@ -12,6 +12,7 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 - `backend/requirements-dev.txt` names shapely and pyproj for the API tests. The API image copies `package.json`, whose version the export records.
 - Lines mode records the logged-in account as the labeller of every open, save, submit and restore; the page's initials box is gone, and a name sent in a save is ignored.
 - `backend/pipeline/prefill_lines.py` writes lines mode's `tasks.geojson` and `lines_prefill.geojson` into a prepared data folder (#25): it checks the tasks against the contract, refuses (or with `--drop-outside` drops) tasks outside the folder's tiles, and takes the starting curb, back and parkway lines from Tile2Net's sidewalk polygons, judged against OpenStreetMap's street centre lines and Tile2Net's road polygons, and the crosswalks from Tile2Net's crosswalk polygons, clipped to each task.
+- `backend/pipeline/bias_report.py` reads `lines_log.jsonl`, `lines_prefill.geojson` and the export (#28): planted errors noticed at each piece's first check, by change, kind and person; the share of points left as Tile2Net drew them (start, moved, new), by kind and person; minutes per 100 m of line drawn, blind against prefilled and by person. The anchoring comparison (median distance to Tile2Net's starting line, blind against prefilled) is withheld until `reference_frozen.json` is in the data folder.
 
 ## [1.1.0] - 2026-12-13
 
