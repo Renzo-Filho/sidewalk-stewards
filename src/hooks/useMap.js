@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import { tileToLngLatBounds } from "../utils/tileUtils";
+import { markMapLoaded } from "../utils/mapLoad";
 
 const MAP_STYLE = {
   version: 8,
@@ -75,6 +76,7 @@ export function useMap(center, zoom) {
         paint: { "raster-opacity": 1.0 },
       });
 
+      markMapLoaded(map);
       syncState();
     });
 

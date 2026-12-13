@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { whenMapLoaded } from "../utils/mapLoad";
 
 const SOURCE_ID = "suggestions-source";
 const FILL_ID   = "suggestions-fill";
@@ -49,8 +50,7 @@ export function useSuggestionLayer(mapRef, originalFeatures, viewLevel) {
       syncData(map, latestRef.current.originalFeatures, latestRef.current.viewLevel);
     };
 
-    if (map.isStyleLoaded()) setup();
-    else map.once("load", setup);
+    whenMapLoaded(map, setup);
 
     return () => {
       const m = map;

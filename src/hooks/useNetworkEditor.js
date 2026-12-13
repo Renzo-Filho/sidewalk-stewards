@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { parseNetwork, edgeCoords, splitEdge as splitNetEdge, joinNodes, deleteNode as deleteNetNode, exportToGeoJSON } from "../utils/networkModel";
 import { postNetwork } from "./useNetworkData";
+import { whenMapLoaded } from "../utils/mapLoad";
 
 const EDGE_SOURCE = "editor-edges-source";
 const EDGE_LAYER  = "editor-edges-layer";
@@ -286,8 +287,7 @@ export function useNetworkEditor(mapRef, networkData) {
       map.on("mouseleave", EDGE_HIT,   onEdgeLeave);
     };
 
-    if (map.isStyleLoaded()) init();
-    else map.once("load", init);
+    whenMapLoaded(map, init);
 
     return () => {
       cancelled = true;

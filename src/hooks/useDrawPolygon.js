@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { isDrawingRef } from "./drawingState";
+import { whenMapLoaded } from "../utils/mapLoad";
 
 const DRAW_SOURCE = "draw-poly-source";
 const DRAW_LINE   = "draw-poly-line";
@@ -157,8 +158,7 @@ export function useDrawPolygon(mapRef, isDrawing, onComplete, onCancel) {
       document.addEventListener("keydown", h.keydown);
     };
 
-    if (map.isStyleLoaded()) setup();
-    else map.once("load", setup);
+    whenMapLoaded(map, setup);
 
     return () => {
       if (clickTimer !== null) { clearTimeout(clickTimer); clickTimer = null; }

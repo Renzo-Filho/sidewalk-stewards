@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
 import maplibregl from "maplibre-gl";
 import { isDrawingRef } from "./drawingState";
+import { whenMapLoaded } from "../utils/mapLoad";
 
 const GOOGLE_KEY = import.meta.env.VITE_GOOGLE_MAPS_KEY;
 const MICRO_ZOOM = 18.5;
@@ -126,8 +127,7 @@ export function useStreetView(mapRef, mapZoom, brushActive) {
     };
 
     const register = () => map.on("click", handleClick);
-    if (map.isStyleLoaded()) register();
-    else map.once("load", register);
+    whenMapLoaded(map, register);
 
     return () => {
       map.off("click", handleClick);
