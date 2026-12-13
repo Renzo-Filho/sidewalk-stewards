@@ -10,13 +10,16 @@ RUN apt-get update \
 # The base image installs torch into the system Python; pip must be allowed to add to it.
 ENV PIP_BREAK_SYSTEM_PACKAGES=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PYTHONUNBUFFERED=1
 
-# Tile2Net is not on PyPI: install it from a fixed commit. The constraints keep
-# the base image's CUDA build of torch; without them pip may replace it.
+# Tile2Net is not on PyPI: install it from a fixed commit. backend/constraints.txt
+# fixes every other version, so a rebuild gets the same packages; the torch line
+# keeps the base image's CUDA build of torch. filelock, setuptools and dnspython
+# are named so pip raises the base image's copies to the pinned versions.
 ARG TILE2NET_COMMIT=c737a4e8c8b907ee3c80739673c67140ce95483d
-COPY backend/requirements.txt /tmp/requirements.txt
-RUN pip freeze | grep -E '^torch(vision)?==' > /tmp/constraints.txt \
-    && pip install -c /tmp/constraints.txt -r /tmp/requirements.txt \
+COPY backend/requirements.txt backend/constraints.txt /tmp/
+RUN pip freeze | grep -E '^torch(vision)?==' > /tmp/torch.txt \
+    && pip install -c /tmp/torch.txt -c /tmp/constraints.txt -r /tmp/requirements.txt \
         "tile2net @ https://github.com/VIDA-NYU/tile2net/archive/${TILE2NET_COMMIT}.tar.gz" \
+        filelock setuptools dnspython \
     && python -c "from tile2net.raster.pednet import PedNet; import torch, cv2, geopandas, rasterio"
 
 # Run as a non-root user whose ids match the owner of the data folder on the host.

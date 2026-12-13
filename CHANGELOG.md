@@ -19,6 +19,7 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 - Deployment settings in `.env.example` (`BIND_ADDRESS`, `PORT`, `DATA_PATH`, `STEWARDS_UID`/`STEWARDS_GID`, `BASIC_AUTH_USER`, `BASIC_AUTH_HASH`, `VITE_GOOGLE_MAPS_KEY`).
 
 ### Changed
+- The API image is reproducible (#16): `backend/constraints.txt` fixes the version of every package that `requirements.txt` and Tile2Net add to the base image (163 pins from the tested image's `pip freeze`), and the base image's filelock, setuptools and dnspython are raised to 4.5.2, 84.2.1 and 2.9.2. `pip-audit` of the image finds no known vulnerabilities.
 - Both containers run with `no-new-privileges` and without Linux capabilities (`cap_drop: ALL`); the GPU, the page and the API work unchanged. `.dockerignore` keeps `.env` files out of the build context in every folder, not only the root.
 - The model scripts moved from `backend/stewards_files/boston/stewards_scripts/` to `backend/stewards_scripts/`. The README's data step (`rm -rf backend/stewards_files`) deleted them.
 - The Dorchester sample (`network.geojson`, `polygons.geojson`, `meta/`) moved from `public/` to `samples/dorchester/`, so production builds no longer ship it.
