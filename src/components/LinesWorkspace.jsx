@@ -308,7 +308,7 @@ export function LinesWorkspace({ mapRef, pane, onLeave }) {
             <div className="sub">
               {list ? `${tasks.length} tasks · ${tasks.filter((t) => t.state === "submitted").length} submitted` : "Loading the tasks..."}
             </div>
-            {photoDown && <div className="sub linesPaused">The County's photo server did not answer: parts of the photo may be missing.</div>}
+            {photoDown && <div className="sub linesPaused">The County's photo server did not answer: the local copy is shown, without the detail of zoom 20 and 21.</div>}
           </div>
           <div className="linesRow">
             <button onClick={exportAll}>Export</button>

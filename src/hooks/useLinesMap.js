@@ -12,7 +12,6 @@ const PHOTO_TILES =
 
 // Every source and layer is "lines-...": linesModel.foreignLayers counts on it.
 export const PHOTO_LAYER = "lines-photo";
-const LOCAL_PHOTO = "myOrthoLayer";   // useMap's photo tiles
 const SRC = { photo: "lines-photo", outline: "lines-outline", features: "lines-features", handles: "lines-handles", draft: "lines-draft" };
 const is = (key, value) => ["==", ["get", key], value];
 const KIND_COLOR = ["match", ["get", "kind"], ...Object.entries(KINDS).flatMap(([k, v]) => [k, v.color]), "#ffffff"];
@@ -219,9 +218,8 @@ export function useLinesMap(mapRef, { outline, features, selectedId, tool, optio
                                  attribution: "Cook County 2025 orthophoto" });
       for (const id of [SRC.outline, SRC.features, SRC.handles, SRC.draft]) map.addSource(id, { type: "geojson", data: fc([]) });
       for (const layer of LAYERS) map.addLayer(layer);
-      // Lines are drawn in the County photo's frame (docs/lines.md), so the local
-      // photo tiles, which may sit in another, are hidden while lines mode is open.
-      if (map.getLayer(LOCAL_PHOTO)) map.setLayoutProperty(LOCAL_PHOTO, "visibility", "none");
+      // The local photo tiles stay visible under the live layer: they were fetched from
+      // the same County server in the same frame, so a County outage still leaves zoom 19 (#33).
       addedRef.current = true;
       setData(SRC.outline, latest.current.outline ?? fc([]));
       showFeatures(latest.current.features);
@@ -242,7 +240,6 @@ export function useLinesMap(mapRef, { outline, features, selectedId, tool, optio
         map.getCanvas().style.cursor = "";
         for (const { id } of [...LAYERS].reverse()) if (map.getLayer(id)) map.removeLayer(id);
         for (const id of Object.values(SRC)) if (map.getSource(id)) map.removeSource(id);
-        if (map.getLayer(LOCAL_PHOTO)) map.setLayoutProperty(LOCAL_PHOTO, "visibility", "visible");
       } catch { /* map may be gone */ }
       addedRef.current = false;
     };
