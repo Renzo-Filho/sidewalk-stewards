@@ -129,6 +129,42 @@ def test_save_network(client, data_dir, monkeypatch):
     assert (data_dir / "network.geojson").read_text() == body
 
 
+def test_save_refuses_networks_the_page_cannot_read(client, data_dir):
+    original = (data_dir / "network.geojson").read_bytes()
+    loaded = client.get("/api/data/network").headers["etag"]
+
+    def with_feature(**changes):
+        fc = feature_collection(1)
+        fc["features"][0].update(changes)
+        return json.dumps(fc)
+
+    line = {"type": "LineString", "coordinates": [[0, 0], [1, 1]]}
+    bad = [
+        with_feature(geometry=None),
+        with_feature(geometry={"type": "Point", "coordinates": [0, 0]}),
+        with_feature(geometry={"type": "LineString", "coordinates": [["0", 0], [1, 1]]}),
+        with_feature(geometry={"type": "LineString", "coordinates": [[0], [1, 1]]}),
+        with_feature(geometry={"type": "LineString", "coordinates": [[True, 0], [1, 1]]}),
+        with_feature(geometry={"type": "MultiLineString", "coordinates": [[0, 0], [1, 1]]}),
+        with_feature(geometry=line, properties=["f_type"]),
+        with_feature(geometry=line).replace("[1, 1]", "[NaN, 1]"),
+        "[" * 100_000 + "]" * 100_000,  # nested too deep for json.loads
+    ]
+    for body in bad:
+        assert client.post("/api/save-network", content=body, headers={"If-Match": loaded}).status_code == 400
+    assert (data_dir / "network.geojson").read_bytes() == original
+
+    ok = with_feature(geometry={"type": "MultiLineString", "coordinates": [[[0, 0], [1.5, 1]], [[2, 2], [3, 3, 0]]]},
+                      properties=None)
+    assert client.post("/api/save-network", content=ok, headers={"If-Match": loaded}).status_code == 200
+
+
+def test_sample_network_passes_the_save_check():
+    sample = Path(server.REPO_ROOT) / "samples" / "dorchester" / "network.geojson"
+    features = json.loads(sample.read_text())["features"]
+    assert features and all(server.is_network_feature(f) for f in features)
+
+
 def test_save_survives_restart(make_client, data_dir):
     first = make_client()
     body = json.dumps(feature_collection(4))
@@ -214,7 +250,7 @@ def test_apply_without_model_is_400(client):
 
 
 def test_apply_rejects_bad_tile_ids(client, with_model):
-    for ids in ([], ["--output_polygons=/tmp/x"], ["1_2", "../3"], "1_2", [12]):
+    for ids in ([], ["--output_polygons=/tmp/x"], ["1_2", "../3"], "1_2", [12], ["1_2\n"], ["\u0661_\u0662"]):
         assert client.post("/api/apply-model", json={"tileIds": ids}).status_code == 400
 
 
