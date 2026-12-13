@@ -1,9 +1,11 @@
 // The editable pedestrian graph, as plain data:
-//   nodes:         Map nodeId -> { id, lng, lat }
-//   edges:         Map edgeId -> { id, nodeIds, properties }
+//   nodes:         Map nodeId -> { id, lng, lat, loaded }
+//   edges:         Map edgeId -> { id, nodeIds, coords, multi, properties }
 //   nodeEdgeIndex: Map nodeId -> Set of edgeIds
 // Every vertex of a line becomes a node; vertices closer than ~0.1 m
-// (6 decimals) share a node. Each edge keeps its feature's properties.
+// (6 decimals) share a node. Each edge keeps its feature's properties, its
+// own coordinates (coords) and, for a MultiLineString part, the feature's
+// index (multi), so that a save writes back unedited lines exactly.
 
 function link(nodeEdgeIndex, nodeId, edgeId) {
   if (!nodeEdgeIndex.has(nodeId)) nodeEdgeIndex.set(nodeId, new Set());
@@ -20,12 +22,13 @@ export function parseNetwork(geojson) {
     const key = `${lng.toFixed(6)},${lat.toFixed(6)}`;
     if (!byKey.has(key)) {
       const id = `n${nc++}`;
-      byKey.set(key, { id, lng, lat });
+      byKey.set(key, { id, lng, lat, loaded: [lng, lat] });
     }
     return byKey.get(key).id;
   };
 
-  for (const f of geojson?.features ?? []) {
+  (geojson?.features ?? []).forEach((f, fi) => {
+    const multi = f.geometry.type === "MultiLineString" ? fi : undefined;
     const rings =
       f.geometry.type === "LineString"
         ? [f.geometry.coordinates]
@@ -34,10 +37,10 @@ export function parseNetwork(geojson) {
       const nodeIds = ring.map(([lng, lat]) => getNode(lng, lat));
       if (nodeIds.length < 2) continue;
       const id = `e${ec++}`;
-      edges.set(id, { id, nodeIds, properties: { ...f.properties } });
+      edges.set(id, { id, nodeIds, coords: ring, multi, properties: { ...f.properties } });
       for (const nid of nodeIds) link(nodeEdgeIndex, nid, id);
     }
-  }
+  });
 
   const nodes = new Map([...byKey.values()].map((n) => [n.id, n]));
   return { nodes, edges, nodeEdgeIndex };
@@ -70,8 +73,9 @@ export function splitEdge(net, edgeId, lng, lat, ts = Date.now()) {
   const node = { id: `n_split_${ts}`, lng, lat };
   nodes.set(node.id, node);
 
-  const eA = { id: `e_${ts}a`, nodeIds: [...edge.nodeIds.slice(0, idx + 1), node.id], properties: { ...edge.properties } };
-  const eB = { id: `e_${ts}b`, nodeIds: [node.id, ...edge.nodeIds.slice(idx + 1)], properties: { ...edge.properties } };
+  const c = edge.coords ?? edgeCoords(nodes, edge);
+  const eA = { id: `e_${ts}a`, nodeIds: [...edge.nodeIds.slice(0, idx + 1), node.id], coords: [...c.slice(0, idx + 1), [lng, lat]], properties: { ...edge.properties } };
+  const eB = { id: `e_${ts}b`, nodeIds: [node.id, ...edge.nodeIds.slice(idx + 1)], coords: [[lng, lat], ...c.slice(idx + 1)], properties: { ...edge.properties } };
   edges.delete(edgeId);
   edges.set(eA.id, eA);
   edges.set(eB.id, eB);
@@ -103,16 +107,33 @@ export function deleteNode(net, nodeId) {
   return removed;
 }
 
+// A vertex keeps the edge's own coordinate until its node is moved.
+function savedCoords(nodes, edge) {
+  return edge.nodeIds.flatMap((id, i) => {
+    const n = nodes.get(id);
+    if (!n) return [];
+    const kept = edge.coords && n.loaded && n.lng === n.loaded[0] && n.lat === n.loaded[1];
+    return [kept ? edge.coords[i] : [n.lng, n.lat]];
+  });
+}
+
+// Parts of a loaded MultiLineString go back into one feature; split halves become LineStrings.
 export function exportToGeoJSON({ nodes, edges }) {
   const features = [];
+  const multis = new Map();
   for (const edge of edges.values()) {
-    const coords = edgeCoords(nodes, edge);
+    const coords = savedCoords(nodes, edge);
     if (coords.length < 2) continue;
-    features.push({
-      type: "Feature",
-      properties: edge.properties,
-      geometry: { type: "LineString", coordinates: coords },
-    });
+    if (edge.multi === undefined) {
+      features.push({ type: "Feature", properties: edge.properties, geometry: { type: "LineString", coordinates: coords } });
+      continue;
+    }
+    if (!multis.has(edge.multi)) {
+      const f = { type: "Feature", properties: edge.properties, geometry: { type: "MultiLineString", coordinates: [] } };
+      multis.set(edge.multi, f);
+      features.push(f);
+    }
+    multis.get(edge.multi).geometry.coordinates.push(coords);
   }
   return { type: "FeatureCollection", features };
 }
