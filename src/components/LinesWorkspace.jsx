@@ -408,7 +408,7 @@ export function LinesWorkspace({ mapRef, pane, onLeave }) {
               <details>
                 <summary>History ({versions.length + 1})</summary>
                 <ul className="linesList">
-                  {[{ version: 0, action: "the starting lines", state: "new" }, ...versions].reverse().map((v) => (
+                  {[{ version: 0, action: task.blind ? "empty" : "the starting lines", state: "new" }, ...versions].reverse().map((v) => (
                     <li key={v.version}>
                       <span className="grow">
                         {v.version ? `v${v.version} · ${v.action} · ${v.state.replace("_", " ")} · ${v.labeller} · ${new Date(v.saved).toLocaleString()}`

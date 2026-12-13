@@ -74,6 +74,8 @@ def provenance(features: list) -> dict:
             counts = out[group].setdefault(key, dict.fromkeys(PROV, 0))
             for v in p["prov"]:
                 counts[v] += 1
+    if "all" in out["by_kind"]:
+        out["by_kind"]["all"] = out["by_kind"].pop("all")   # last in the table
     for group in out.values():
         for key, counts in group.items():
             total = sum(counts.values())
