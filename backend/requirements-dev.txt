@@ -4,9 +4,11 @@ uvicorn
 python-dotenv
 httpx
 pytest
+# Lines mode (backend/lines.py)
+shapely
+pyproj
 # City preparation tests (backend/tests/pipeline)
 numpy
 Pillow
-shapely
 geopandas
 rasterio

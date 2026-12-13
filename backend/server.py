@@ -70,6 +70,9 @@ class Settings:
     cors_origins: list[str]
     train_epochs: int
     python_bin: str
+    lines_seed: int = 1213
+    lines_blind_share: float = 0.2
+    lines_planted_share: float = 0.1
 
 
 def _repo_path(value: str) -> Path:
@@ -87,6 +90,19 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
     if epochs < 1:
         raise RuntimeError(f"TRAIN_EPOCHS must be a positive integer, got {raw_epochs!r}.")
 
+    try:
+        seed = int(env.get("LINES_SEED") or "1213")
+    except ValueError:
+        raise RuntimeError(f"LINES_SEED must be an integer, got {env.get('LINES_SEED')!r}.")
+    shares = {}
+    for name, default in (("LINES_BLIND_SHARE", "0.2"), ("LINES_PLANTED_SHARE", "0.1")):
+        try:
+            shares[name] = float(env.get(name) or default)
+        except ValueError:
+            shares[name] = -1.0
+        if not 0 <= shares[name] <= 1:
+            raise RuntimeError(f"{name} must be a number from 0 to 1, got {env.get(name)!r}.")
+
     scripts_dir = _repo_path(env.get("SCRIPTS_DIR") or "backend/stewards_scripts")
     for name in ("train_from_suggestions.py", "apply_model.py"):
         if not (scripts_dir / name).is_file():
@@ -98,11 +114,47 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
         cors_origins=[o.strip() for o in env.get("CORS_ORIGINS", "").split(",") if o.strip()],
         train_epochs=epochs,
         python_bin=env.get("PYTHON_BIN") or sys.executable,
+        lines_seed=seed,
+        lines_blind_share=shares["LINES_BLIND_SHARE"],
+        lines_planted_share=shares["LINES_PLANTED_SHARE"],
     )
 
 
 def etag_of(data: bytes) -> str:
     return f'"{hashlib.sha256(data).hexdigest()}"'
+
+
+def if_match_ok(if_match: str, current: str | None) -> bool:
+    # A proxy that gzips the response (nginx) turns the ETag weak ("W/..."); the
+    # value is still the hash of the file's bytes, so the prefix is ignored.
+    return current in [t.strip().removeprefix("W/") for t in if_match.split(",")]
+
+
+async def read_body(request: Request, limit: int) -> bytes:
+    """The request body, or 413 as soon as it passes `limit` bytes."""
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > limit:
+            raise HTTPException(status_code=413, detail=f"Body larger than {limit} bytes.")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def atomic_write(target: Path, data: bytes) -> None:
+    """Write via a temp file in the same folder, then swap it in atomically."""
+    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        if target.is_file():
+            shutil.copymode(target, tmp)
+        os.replace(tmp, target)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def utc_stamp() -> str:
@@ -184,20 +236,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             shutil.copy2(path, backups_dir / f"{path.stem}_{utc_stamp()}{path.suffix}")
 
     def replace_with(target: Path, data: bytes) -> None:
-        """Write via a temp file in the same folder, back up the old file, swap atomically."""
-        fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "wb") as f:
-                f.write(data)
-                f.flush()
-                os.fsync(f.fileno())
-            if target.is_file():
-                shutil.copymode(target, tmp)
-            backup(target)
-            os.replace(tmp, target)
-        except BaseException:
-            Path(tmp).unlink(missing_ok=True)
-            raise
+        """Back up the old file, then write the new one atomically."""
+        backup(target)
+        atomic_write(target, data)
 
     def claim_gpu() -> None:
         if not gpu_lock.acquire(blocking=False):
@@ -244,13 +285,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not if_match:
             raise HTTPException(status_code=428, detail="If-Match header required: send the ETag you loaded.")
 
-        chunks, size = [], 0
-        async for chunk in request.stream():
-            size += len(chunk)
-            if size > MAX_SAVE_BYTES:
-                raise HTTPException(status_code=413, detail=f"Body larger than {MAX_SAVE_BYTES} bytes.")
-            chunks.append(chunk)
-        body = b"".join(chunks)
+        body = await read_body(request, MAX_SAVE_BYTES)
 
         try:
             fc = json.loads(body)
@@ -278,9 +313,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         detail="The model is being applied to some tiles; save again when it finishes.",
                     )
                 current = etag_of(target.read_bytes()) if target.is_file() else None
-                # A proxy that gzips the response (nginx) turns the ETag weak ("W/..."); the
-                # value is still the hash of the file's bytes, so the prefix is ignored.
-                if current not in [t.strip().removeprefix("W/") for t in if_match.split(",")]:
+                if not if_match_ok(if_match, current):
                     raise HTTPException(
                         status_code=412,
                         detail="The network changed since it was loaded. Reload it and save again.",
@@ -431,6 +464,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if job is None:
             raise HTTPException(status_code=404, detail="Job not found.")
         return job
+
+    # Lines mode (docs/lines.md). Imported here, not at the top: lines.py imports this module's helpers.
+    try:
+        from .lines import make_router  # uvicorn backend.server:app
+    except ImportError:
+        from lines import make_router  # uvicorn server:app, from backend/ (and the tests)
+    app.include_router(make_router(s))
 
     # ── Display tiles ────────────────────────────────────────────────────────
     # Integer path parts only, so a request cannot leave map_tiles/. (StaticFiles answers

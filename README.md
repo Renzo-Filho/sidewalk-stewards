@@ -171,7 +171,15 @@ DATA_DIR/
   meta/meta_z18_2x2.json
   models/                       one .pt file per training run (suggestion_model_<UTC timestamp>.pt); the newest is used; a placeholder model may be present
   backups/                      earlier versions of network.geojson and polygons.geojson (timestamped)
+  tasks.geojson                 lines mode: one Polygon per task (id, type, street)
+  lines_prefill.geojson         lines mode: the starting lines per task (task, kind, piece)
+  campaign.json                 lines mode: written once by the server (seed, shares, blind_sha256)
+  campaign_private/             lines mode: blind.json and planted.json; never served
+  lines/<task id>/000001.json   lines mode: one file per saved version of a task
+  lines_log.jsonl               lines mode: one row per open, save, submit (with its checks) and restore
 ```
+
+The lines-mode files are specified in [docs/lines.md](docs/lines.md). The server creates `campaign.json` and `campaign_private/` at start when `tasks.geojson` is present and `campaign.json` is not, from `LINES_SEED`, `LINES_BLIND_SHARE` and `LINES_PLANTED_SHARE`; put `lines_prefill.geojson` in place before that first start, or no errors are planted. Never edit or delete the campaign files afterwards: the server refuses to start when `blind.json` no longer matches `blind_sha256`.
 
 The folder is git-ignored when it sits at `./data`. Never commit imagery, masks, models or `.env`.
 
@@ -189,6 +197,12 @@ The page calls these with relative URLs.
 | `POST /api/train`, `GET /api/train/status/{job_id}` | trains a model from the selected suggestions; 409 while any GPU job (train or apply) runs; epochs from the setting `TRAIN_EPOCHS` (default 200) |
 | `POST /api/apply-model`, `GET /api/apply-model/status/{job_id}` | applies the newest model to the selected tiles; 409 while any GPU job runs; 400 if no model exists; replaces `polygons.geojson` and `network.geojson` only on success, after a backup |
 | `GET /tiles/{z}/{x}/{y}.jpg` | display tiles from `DATA_DIR/map_tiles/` |
+| `GET /api/lines/tasks` | lines mode: `{"campaign": <campaign.json>, "tasks": [{"id", "type", "street", "blind", "state", "version", "bbox"}]}`; the blind list itself is never served |
+| `GET /api/lines/task/{id}` | the task's current version with its `ETag`; a task never saved answers version 0 (`ETag: "v0"`): the starting lines with the planted errors, or nothing for a blind task |
+| `PUT /api/lines/task/{id}` | body `{"labeller", "timing", "features"}`; `If-Match` required (428), 412 if out of date, 409 once submitted, 413 above 5 MiB, 400 `{"reasons": [...]}` for a bad feature (kind, geometry, finite coordinates, `prov`, `seen`, a point over 30 m from the task outline); writes the next version, `{"version": n}` with the new `ETag` |
+| `POST /api/lines/task/{id}/submit` | `If-Match` required; 200 `{"version": n}`, or 422 `{"reasons": [...]}` (no line, a point outside the outline, a planted error not noticed) |
+| `GET /api/lines/task/{id}/history`, `POST /api/lines/task/{id}/restore/{version}` | the saved versions; restore copies a version (0 included) to a new `in_progress` version, `If-Match` required |
+| `GET /api/lines/export` | every submitted task's latest version as one FeatureCollection in `trace.html`'s format |
 
 The model scripts receive the city's UTM zone in the environment variable `STEWARDS_EPSG_UTM`.
 
