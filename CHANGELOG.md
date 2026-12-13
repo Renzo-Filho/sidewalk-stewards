@@ -19,6 +19,7 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 - Deployment settings in `.env.example` (`BIND_ADDRESS`, `PORT`, `DATA_PATH`, `STEWARDS_UID`/`STEWARDS_GID`, `BASIC_AUTH_USER`, `BASIC_AUTH_HASH`, `VITE_GOOGLE_MAPS_KEY`).
 
 ### Changed
+- Both containers run with `no-new-privileges` and without Linux capabilities (`cap_drop: ALL`); the GPU, the page and the API work unchanged. `.dockerignore` keeps `.env` files out of the build context in every folder, not only the root.
 - The model scripts moved from `backend/stewards_files/boston/stewards_scripts/` to `backend/stewards_scripts/`. The README's data step (`rm -rf backend/stewards_files`) deleted them.
 - The Dorchester sample (`network.geojson`, `polygons.geojson`, `meta/`) moved from `public/` to `samples/dorchester/`, so production builds no longer ship it.
 - Server settings come from the environment or `.env`: `DATA_DIR`, `SCRIPTS_DIR`, `CORS_ORIGINS`, `TRAIN_EPOCHS`, `PYTHON_BIN`, all with defaults and relative paths allowed. They replace the per-file absolute paths (`TILES_DIR`, `T2N_DIR`, `CONF_DIR`, `ORIGINAL_*`, `OUTPUT_*`, `TRAINED_MODEL_OUTPUT`, `SCRIPT_PATH`, `HELPERS_PATH`); the server no longer fails at start when one is missing.
@@ -39,6 +40,9 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 - A failed save no longer reloads the network, which discarded the unsaved edits.
 - React hooks are no longer called inside the `MapView` render callback (S13); `npm run lint` reports no errors or warnings.
 - The page no longer probes every zoom-16 tile at start (S17); the measure files list only tiles with imagery.
+- Saving the network checks every feature: only LineString and MultiLineString features with finite numeric coordinates are accepted (400 otherwise). A save with a null geometry, a point or text coordinates used to break the page and the apply script for everyone until a backup was restored. JSON nested too deep now gets 400 instead of 500.
+- Apply's tile-ID check matches the whole ID (`fullmatch`, ASCII digits): `^\d+_\d+$` also accepted a trailing newline and any Unicode digit.
+- `npm audit fix`: MapLibre GL JS 5.24.1 (critical XSS sanitizer bypass, GHSA-jrc7-96c5-q579), protocol-buffers-schema 3.6.1 and 18 advisories in the development tools; only `package-lock.json` changes and `npm audit` reports none.
 
 ### Removed
 - Compiled Python files (`__pycache__`) and a generated output folder that were committed by mistake.

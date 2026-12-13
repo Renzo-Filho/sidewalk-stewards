@@ -1,8 +1,8 @@
 # Keep data, secrets and build output out of the image build context.
 .git
 .github
-.env
-.env.*
+**/.env
+**/.env.*
 **/node_modules
 **/dist
 **/__pycache__
