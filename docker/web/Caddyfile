@@ -29,7 +29,7 @@
 
 	@api path /api/* /tiles/*
 	handle @api {
-		reverse_proxy api:8001 {
+		reverse_proxy unix//run/stewards/api.sock {
 			# The API does not need the page's password.
 			header_up -Authorization
 			# encode appends -zstd or -gzip to the API's ETag; take it off the
