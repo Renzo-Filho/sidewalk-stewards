@@ -105,7 +105,7 @@ A task version (`lines/<task>/<version>.json`):
 ## Page
 
 - **Lines mode** is a third mode beside polygons and network. It lists the tasks and opens one at a time.
-- **The County's 2025 photo comes live:** a raster source from `https://img.cookcountyil.gov/imagery/rest/services/CookOrtho2025/ImageServer/exportImage` (bbox in EPSG:3857, 256 px, `format=jpgpng`), up to zoom 21. Production adds `img.cookcountyil.gov` to the CSP's `img-src`.
+- **The County's 2025 photo comes live:** a raster source from `https://img.cookcountyil.gov/imagery/rest/services/CookOrtho2025/ImageServer/exportImage` (bbox in EPSG:3857, 256 px, `format=jpgpng`), up to zoom 21. Production adds `img.cookcountyil.gov` to the CSP's `img-src`. The data folder's own photo tiles stay visible under it: they were fetched from the same server with the same request and not resampled, so they are in the same frame, and an outage of the County's server still leaves zoom 19.
 - **When the open task is blind,** every model layer is removed from the map's style, and Street View is disabled. The model layers are Tile2Net's polygons and network, the suggestions, the heat map and the tile borders.
 - **Undo and redo** work inside the task. **History** restores a version.
 - **The timer** works as `trace.html`'s: drawing is blocked while it is paused, and intervals are `{task, start, end}`.
