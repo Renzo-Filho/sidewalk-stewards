@@ -127,6 +127,14 @@ def test_writes_both_files_as_the_contract_defines(tmp_path):
         assert -88 < g.bounds[0] < -87 and 41 < g.bounds[1] < 42
 
 
+def test_refuses_a_folder_whose_campaign_is_sealed(tmp_path):
+    root = make_city(tmp_path, [("west-b1", (-45, -15, 0, 30))])
+    (root / "campaign.json").write_text("{}")
+    with pytest.raises(SystemExit, match="already sealed"):
+        run(root)
+    assert not (root / "lines_prefill.geojson").exists()
+
+
 def test_refuses_tasks_outside_the_tiles_unless_asked_to_drop_them(tmp_path):
     root = make_city(tmp_path, [("in-b1", (-45, -15, 0, 30)), ("out-b1", (2000, 0, 2050, 30))])
     with pytest.raises(SystemExit, match="out-b1"):

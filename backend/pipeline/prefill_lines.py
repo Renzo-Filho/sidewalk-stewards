@@ -232,6 +232,9 @@ def rounded(geom):
 def prefill(args):
     t0 = time.time()
     data = Path(args.data)
+    if (data / "campaign.json").exists():
+        # The sealed campaign names planted pieces by id: new pieces would point it at the wrong lines.
+        raise SystemExit(f"{data}: the lines campaign is already sealed (campaign.json); prefill a fresh folder")
     city = json.loads((data / "city.json").read_text())
     utm = f"EPSG:{city['epsg_utm']}"
     tasks = read_tasks(args.tasks)
