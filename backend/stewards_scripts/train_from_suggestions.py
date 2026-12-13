@@ -38,9 +38,9 @@ def deg2num(lon, lat, zoom):
     return xtile, ytile
 
 def find_covered_tile_ids(gdf, tiles_dir, t2n_dir, conf_dir):
-    """Derive zoom-20 tile IDs from the tile_id property (zoom-19 parents) in the GeoJSON.
+    """Derive the model tiles' IDs (zoom 19) from the tile_id property (zoom-18 parents) in the GeoJSON.
 
-    Each parent tile_id x_y has four zoom-20 children:
+    Each zoom-18 parent tile_id x_y has four zoom-19 children:
       2x_2y, (2x+1)_2y, 2x_(2y+1), (2x+1)_(2y+1)
     Only children for which all three required files exist are returned.
     """
@@ -77,14 +77,17 @@ def find_covered_tile_ids(gdf, tiles_dir, t2n_dir, conf_dir):
 
 
 def rasterize_suggestions_to_gt(gdf, tile_ids, gt_dir):
-    """Rasterize input polygons to per-tile 256x256 PNG masks."""
+    """Rasterize input polygons to per-tile 256x256 PNG masks, at the model tiles' zoom (19)."""
     gt_dir = Path(gt_dir)
     gt_dir.mkdir(parents=True, exist_ok=True)
 
+    filled = 0
     for tid in tqdm(tile_ids, desc="Rasterizing suggestions"):
         x, y = map(int, tid.split("_"))
-        mask = rasterize_polygons_to_mask(gdf, x, y, zoom=20, resolution=256)
+        mask = rasterize_polygons_to_mask(gdf, x, y, zoom=19, resolution=256)
+        filled += bool(mask.any())
         Image.fromarray(mask, mode="L").save(gt_dir / f"{tid}.png")
+    print(f"  {filled} of {len(tile_ids)} tiles have suggestion pixels")
 
 def run_inference(model, tile_ids, device, head, tiles_dir, t2n_dir, conf_dir):
     """Run trained model on tiles and return predicted masks.
@@ -317,7 +320,7 @@ def main():
     print(f"  {len(gdf)} polygons loaded")
 
     # ── Step 2: Find covered tile IDs ──
-    print("\nFinding covered zoom-20 tiles...")
+    print("\nFinding covered zoom-19 tiles...")
     tile_ids = find_covered_tile_ids(
         gdf,
         tiles_dir=args.tiles_dir,

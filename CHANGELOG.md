@@ -31,6 +31,7 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 - README rewritten for this fork: Docker quick start, local development, data folder and API reference, troubleshooting, and security notes, including restricting the Google key to the site's address (S16). It fixes the old README's errors: the variable `TRANED_MODEL_OUTPUT` (the server reads `TRAINED_MODEL_OUTPUT`; both are gone now), `cd stewards` (the folder is `sidewalk-stewards`), Python 3.10 (Tile2Net needs 3.11 or newer), and tiles served as `.png` (they are `.jpg`).
 
 ### Fixed
+- Training learned nothing from the suggestions: `train_from_suggestions.py` rasterized them at zoom 20 for the zoom-19 model tiles, a place more than 50 degrees of longitude away, so every target was empty. They are now rasterized at zoom 19, and the log says how many tiles have suggestion pixels. Comments that called the model tiles zoom 20 and their parents zoom 19 now say zoom 19 and zoom 18.
 - A job could hang when a model script wrote a lot to stderr (tqdm progress) while the server read only stdout; stderr now goes to a temporary file.
 - Apply passed tile IDs from the request to the script's command line unchecked; only `x_y` tile numbers are accepted now.
 - Saving the network no longer drops each edge's properties (S8): `f_type` and any other property survive drags, splits (both halves inherit the parent's), deletions and saves; an edge made by joining two nodes gets `f_type: "sidewalk_connection"`.
