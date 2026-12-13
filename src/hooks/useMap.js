@@ -24,6 +24,10 @@ const MAP_STYLE = {
 
 // center and zoom come from the city settings (GET /api/config).
 export function useMap(center, zoom) {
+  // The map is rebuilt only when the values change, not when an equal config
+  // arrives again (StrictMode fetches it twice in development): the layer hooks
+  // attach to the map once and would stay on a removed one (issue #13).
+  const [lon, lat] = center;
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
 
@@ -38,7 +42,7 @@ export function useMap(center, zoom) {
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
       style: MAP_STYLE,
-      center,
+      center: [lon, lat],
       zoom,
     });
 
@@ -93,7 +97,7 @@ export function useMap(center, zoom) {
       map.remove();
       mapRef.current = null;
     };
-  }, [center, zoom]);
+  }, [lon, lat, zoom]);
 
   const flyToTile = (tile) => {
     const map = mapRef.current;
