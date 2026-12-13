@@ -5,11 +5,6 @@ import sys
 import tempfile
 from pathlib import Path
 
-from dotenv import load_dotenv
-
-# .env is 4 levels up: stewards_scripts → boston → stewards_files → backend → project root
-load_dotenv(Path(__file__).parent.parent.parent.parent / ".env")
-
 import cv2
 import geopandas as gpd
 import numpy as np
@@ -310,7 +305,7 @@ def main():
 
     for arg_name in ["tiles_dir", "t2n_dir", "conf_dir"]:
         if getattr(args, arg_name) is None:
-            parser.error(f"--{arg_name} is required (set via CLI or .env)")
+            parser.error(f"--{arg_name} is required (set via CLI or environment)")
 
     # ── Step 1: Read GeoJSON from stdin ──
     print("Reading GeoJSON from stdin...")

@@ -9,8 +9,11 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 - The API serves the city's data folder (`DATA_DIR`): `GET /api/health`, `/api/config` (from `city.json`), `/api/data/network` and `/api/data/polygons` (with a strong `ETag`), `/api/data/meta/{name}`, and the display tiles at `/tiles/{z}/{x}/{y}.jpg`, so the separate tile server is no longer needed.
 - `POST /api/save-network` moved from the Vite dev server into the API, so production builds can save. It needs `If-Match` (428 without it), answers 412 when the network changed since it was loaded, limits the body to 50 MB (413), answers 409 while the model is being applied (apply would replace the save), writes atomically and keeps the previous file in `DATA_DIR/backups/`.
 - API tests (`backend/tests/`, FastAPI `TestClient`, stand-in model scripts) and `backend/requirements-dev.txt`.
+- City-preparation tests (`backend/tests/pipeline/`); `backend/requirements-dev.txt` gains numpy, Pillow, shapely, geopandas and rasterio for them (still no torch).
 - `.env.example` with the server settings.
 - Front-end unit tests (`npm test`, Node's built-in runner) for the network editor's graph functions; CI runs them.
+- `backend/pipeline/prepare_city.py` prepares a city's data folder from zoom-19 photo tiles and Tile2Net's polygons, network and per-pixel probabilities: display tiles z16 to z19, model tiles, Tile2Net and confidence masks, `polygons.geojson` with suggestions made in the city's UTM zone, `network.geojson`, both measure files and `city.json`. It refuses tiles whose extent overlaps areas given with `--exclude` (for example held-out test areas). `compare_city.py` compares a prepared folder with a reference one.
+- The per-tile measures and confidence masks, whose scripts were not published, rebuilt from their definitions (`backend/pipeline/measures.py`): `n_uncertain` reproduces every Dorchester record exactly; the seven `*_area` measures come from SAM 3 prompted with the field names (`--sam3`) and match the sample closely (correlation at least 0.996 per measure, median difference below 0.0001; a SAM instance near the score threshold now and then differs).
 
 ### Changed
 - The model scripts moved from `backend/stewards_files/boston/stewards_scripts/` to `backend/stewards_scripts/`. The README's data step (`rm -rf backend/stewards_files`) deleted them.
@@ -21,6 +24,8 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 - Saving the network sends the network's `ETag` as `If-Match`; if the network changed elsewhere (412), the page says so and offers to reload.
 - In development, Vite proxies `/api` and `/tiles` to the API on port 8001; the Vite save plugin is gone.
 - Without `VITE_GOOGLE_MAPS_KEY`, the Street View panel says "Street View is not configured." instead of calling Google with an empty key.
+- The model scripts take their UTM zone default from `STEWARDS_EPSG_UTM` (32619, Boston, when it is absent); an explicit `--epsg_utm` still wins. They no longer load a `.env` file (since the move its path pointed above the repository root, and the server passes every path as an argument).
+- `export_predictions` (training helpers) writes to a relative `exports` folder by default instead of a developer's absolute path.
 
 ### Fixed
 - A job could hang when a model script wrote a lot to stderr (tqdm progress) while the server read only stdout; stderr now goes to a temporary file.
