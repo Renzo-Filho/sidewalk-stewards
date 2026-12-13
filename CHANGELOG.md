@@ -10,6 +10,7 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 - Lines mode loads the County's 2025 photo live from its image server (256 px tiles, up to zoom 21) and hides the local photo tiles, so lines are drawn in the County's frame. The CSP allows `img.cookcountyil.gov` in `img-src` and `connect-src` (MapLibre fetches raster tiles).
 - No model layer in lines mode: the polygons and network mode's layers (Tile2Net's polygons and network, suggestions, heat map, tile borders, brush) and Street View are unmounted, so their layers and sources leave the map's style; they come back when the mode is left. A blind task refuses to open if any layer other than the base map, the photos and lines mode's own is in the style. Blind tasks say "Draw from the photo." only once opened.
 - `backend/requirements-dev.txt` names shapely and pyproj for the API tests. The API image copies `package.json`, whose version the export records.
+- `backend/pipeline/prefill_lines.py` writes lines mode's `tasks.geojson` and `lines_prefill.geojson` into a prepared data folder (#25): it checks the tasks against the contract, refuses (or with `--drop-outside` drops) tasks outside the folder's tiles, and takes the starting curb, back and parkway lines from Tile2Net's sidewalk polygons, judged against OpenStreetMap's street centre lines and Tile2Net's road polygons, and the crosswalks from Tile2Net's crosswalk polygons, clipped to each task.
 
 ## [1.0.0] - 2026-12-13
 

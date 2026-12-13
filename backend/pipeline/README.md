@@ -50,6 +50,39 @@ The folder layout the server reads (see the interface in the issues): `city.json
 | `network.geojson` | Tile2Net's network clipped to the tiles' extent, with `f_type`. |
 | `meta/*.json` | One record per zoom-18 or zoom-16 tile that has imagery: `tile_id`, `k`, `children_1x1`, the measures (mean over the children). |
 
+## Starting lines for lines mode
+
+`prefill_lines.py` adds lines mode's `tasks.geojson` and `lines_prefill.geojson` ([docs/lines.md](../../docs/lines.md))
+to a prepared data folder. It needs `numpy`, `shapely` and `pyproj` (and `geopandas` for `--polygons`).
+
+```bash
+python backend/pipeline/prefill_lines.py --data ~/stewards/data/mycity --tasks tasks.geojson --roads osm.json \
+    --polygons run-polygons.parquet [--drop-outside]
+```
+
+| Option | What |
+|---|---|
+| `--data DIR` | The data folder: `city.json` (for `epsg_utm`), `tiles/`, and `polygons.geojson`, of which only Tile2Net's own polygons (`n_suggestion` 0) are used. |
+| `--tasks FILE` | GeoJSON polygons with `id`, `type` (`block` or `corner`) and `street`. Checked against the contract and written to `DIR/tasks.geojson` with only those three properties. A task not entirely inside the folder's tiles stops the run, which lists them; `--drop-outside` drops them instead and counts them. |
+| `--roads FILE` | OpenStreetMap street centre lines: GeoJSON lines, or Overpass JSON queried with `out geom`. Lines with a `highway` tag are kept only for streets (`trunk` to `residential`, `unclassified`, `living_street` and the links); service roads, alleys and footways are left out. |
+| `--polygons FILE` | Tile2Net's polygons as given to `prepare_city.py` (GeoJSON or GeoParquet, with `f_type`), for the `road` and `crosswalk` polygons: `polygons.geojson` keeps only the sidewalks. Without it, roads and crosswalks are read from `polygons.geojson` when it has them. |
+
+The work is done in the city's UTM zone; the outputs are WGS84.
+
+| Kind | Rule |
+|---|---|
+| `curb` | Tile2Net's sidewalk polygons are merged (closing the zoom-18 tile seams of `polygons.geojson`) and their boundary is judged every metre. A stretch is street-facing when its outward normal points within 45° of the direction to the nearest street centre line; it is `curb` when it is within 1 m of a Tile2Net road polygon. |
+| `parkway` | A street-facing stretch more than 1 m from every road polygon: the strip between is not road. The curb there is left for the person to draw. |
+| `back` | A stretch whose outward normal points within 45° of the direction away from the nearest street centre line. |
+| `crosswalk` | Tile2Net's crosswalk polygons as they are (outer ring only). |
+
+Stretches that are neither (the ends of a sidewalk, at a crossing) give no line. Consecutive stretches of one kind make
+one line. The lines and crosswalks are clipped to each task's outline; where outlines overlap, the piece goes to the
+task listed first, so a piece across two tasks is split between them and none is given twice. Each piece is then
+simplified to 0.2 m, and pieces shorter than 2 m (lines) or with half a perimeter under 2 m (crosswalks) are dropped.
+Each piece gets a `piece` id unique in the file (`p1`, `p2`, ...). The 45°, 1 m, 2 m and 0.2 m are starting values; the
+script prints the pieces and length per kind, the tasks without any line and the time taken.
+
 ## The Dorchester sample
 
 The original team's sample city, Dorchester (Boston), is not prepared from Tile2Net's outputs: it is assembled from
