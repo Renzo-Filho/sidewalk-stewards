@@ -4,6 +4,8 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-13
+
 ### Added
 - Accounts with a login page instead of the browser's password popup. Accounts are made only with one-time invite codes (`python accounts.py invite`; also `users`, `reset` and `remove`), so strangers who reach the page cannot sign up. Passwords are kept as salted scrypt hashes and codes as SHA-256 hashes, in `AUTH_DIR` (the Docker volume `auth`).
 - Sessions are a signed cookie (HttpOnly, SameSite=Strict, 7 days, `Secure` with `COOKIE_SECURE=1`). Logging out ends the user's sessions on every device; a password reset or a removed account ends them too. Repeated wrong passwords are slowed (10 per name, 50 per address, in 15 minutes).
@@ -63,5 +65,6 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 ### Removed
 - Compiled Python files (`__pycache__`) and a generated output folder that were committed by mistake.
 
-[Unreleased]: https://github.com/Renzo-Filho/sidewalk-stewards/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Renzo-Filho/sidewalk-stewards/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Renzo-Filho/sidewalk-stewards/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Renzo-Filho/sidewalk-stewards/compare/aa070d35460affcfce55e72fb31c771c8d6b9cf9...v1.0.0
