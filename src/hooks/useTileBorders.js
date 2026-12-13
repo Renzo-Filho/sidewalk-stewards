@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { tileToLngLatBounds } from "../utils/tileUtils";
+import { whenMapLoaded } from "../utils/mapLoad";
 
 const SOURCE_ID = "tile-borders-source";
 const LAYER_ID  = "tile-borders-layer";
@@ -122,8 +123,7 @@ export function useTileBorders(mapRef, tiles, focusTile = null) {
       addedRef.current = true;
     };
 
-    if (map.isStyleLoaded()) init();
-    else map.once("load", init);
+    whenMapLoaded(map, init);
 
     return () => {
       try {

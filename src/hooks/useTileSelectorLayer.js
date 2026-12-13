@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { lonLatToTile } from "../utils/tileUtils";
+import { whenMapLoaded } from "../utils/mapLoad";
 
 const FILL_SOURCE = "tile-selector-source";
 const FILL_LAYER  = "tile-selector-fill";
@@ -37,8 +38,7 @@ export function useTileSelectorLayer(mapRef, {
       });
     };
 
-    if (map.isStyleLoaded()) setup();
-    else map.once("load", setup);
+    whenMapLoaded(map, setup);
 
     return () => {
       mounted = false;

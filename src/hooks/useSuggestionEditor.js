@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { whenMapLoaded } from "../utils/mapLoad";
 
 const HANDLE_SOURCE = "sugg-edit-handles-source";
 const VERT_LAYER    = "sugg-edit-vertex-layer";
@@ -180,8 +181,7 @@ export function useSuggestionEditor(mapRef, editingFeaturesMap, onCommit) {
       addedRef.current = true;
     };
 
-    if (map.isStyleLoaded()) setup();
-    else map.once("load", setup);
+    whenMapLoaded(map, setup);
 
     return () => {
       const m = map;

@@ -39,6 +39,7 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 - A failed save no longer reloads the network, which discarded the unsaved edits.
 - React hooks are no longer called inside the `MapView` render callback (S13); `npm run lint` reports no errors or warnings.
 - The page no longer probes every zoom-16 tile at start (S17); the measure files list only tiles with imagery.
+- Map layers added after the map has loaded no longer go missing while tiles are still loading (#8). The hooks waited for MapLibre's `load` event whenever `isStyleLoaded()` was false, but that is also false while tiles load, and `load` fires only once: leaving the macro view during tile loading lost the brush-selection fill, and starting to draw a polygon or the heat map's first draw could hit the same race. All layer hooks now share one check (`src/utils/mapLoad.js`).
 
 ### Removed
 - Compiled Python files (`__pycache__`) and a generated output folder that were committed by mistake.

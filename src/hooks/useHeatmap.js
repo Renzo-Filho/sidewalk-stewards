@@ -1,5 +1,6 @@
 import { useEffect, useRef, useCallback, useState, useMemo } from "react";
 import { tileToLngLatBounds } from "../utils/tileUtils";
+import { whenMapLoaded } from "../utils/mapLoad";
 
 const SOURCE_ID = "heatmap-field-source";
 const LAYER_ID  = "heatmap-field-layer";
@@ -213,8 +214,7 @@ export function useHeatmap(mapRef, meta2x2, sortKey, visible = true, filterIds =
         layerAdded.current = true;
       };
 
-      if (map.isStyleLoaded()) addLayer();
-      else map.once("load", addLayer);
+      whenMapLoaded(map, addLayer);
       return;
     }
 
