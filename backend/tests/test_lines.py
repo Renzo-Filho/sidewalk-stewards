@@ -133,6 +133,15 @@ def test_tampered_blind_list_stops_the_server(lines_dir, make_client):
         make_client()
 
 
+def test_no_campaign_without_the_starting_lines(lines_dir, make_client):
+    (lines_dir / "lines_prefill.geojson").unlink()
+    with pytest.raises(RuntimeError, match="lines_prefill.geojson is missing"):
+        make_client()
+    assert not (lines_dir / "campaign.json").exists()
+    make_client(LINES_PLANTED_SHARE="0")   # a campaign without planted errors is still allowed
+    assert (lines_dir / "campaign.json").exists()
+
+
 def test_no_campaign_without_tasks(client, data_dir):
     assert client.get("/api/lines/tasks").status_code == 404
     assert not (data_dir / "campaign.json").exists()

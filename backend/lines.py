@@ -273,9 +273,14 @@ def make_router(s) -> APIRouter:
             return sealed["campaign"], sealed["blind"], sealed["planted"]
 
     def create_campaign(path: Path) -> None:
+        task_ids = tasks()   # 404 first when there are no tasks
+        # The campaign is sealed once: drawn without the starting lines, it would never plant an error.
+        if s.lines_planted_share > 0 and not (data_dir / "lines_prefill.geojson").is_file():
+            raise RuntimeError("lines_prefill.geojson is missing: put it in the data folder before the first start "
+                               "(the campaign is drawn once), or set LINES_PLANTED_SHARE=0.")
         pieces = {f["properties"]["piece"]: (task, f["properties"]["kind"], to_utm(shape(f["geometry"])))
                   for task, fs in prefill().items() for f in fs}
-        blind, planted = draw_campaign(tasks(), pieces, s.lines_seed, s.lines_blind_share, s.lines_planted_share)
+        blind, planted = draw_campaign(task_ids, pieces, s.lines_seed, s.lines_blind_share, s.lines_planted_share)
         blind_bytes = json.dumps({"seed": s.lines_seed, "share": s.lines_blind_share, "tasks": blind}).encode()
         private.mkdir(parents=True, exist_ok=True)
         atomic_write(private / "blind.json", blind_bytes)
