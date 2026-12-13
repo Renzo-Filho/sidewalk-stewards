@@ -99,6 +99,13 @@ export function useMap(center, zoom) {
     };
   }, [lon, lat, zoom]);
 
+  // The right pane mounts with MapView's children, after the map is built and before
+  // the first paint. MapLibre ignores its ResizeObserver's first report, which is that
+  // shrink, so the canvas kept the full window width. Resize once the pane is there.
+  useLayoutEffect(() => {
+    if (mapReady) mapRef.current?.resize();
+  }, [mapReady]);
+
   const flyToTile = (tile) => {
     const map = mapRef.current;
     if (!map) return;
