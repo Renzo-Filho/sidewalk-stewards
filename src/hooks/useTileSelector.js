@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { lonLatToTile, tileToLngLatBounds } from "../utils/tileUtils";
+import { refusal, lastLine } from "../utils/linesApi";
 
 function buildGeoJSON(tileIds) {
   const features = [...tileIds].map((tid) => {
@@ -78,7 +79,7 @@ export function useTileSelector({ onDone } = {}) {
           clearInterval(id);
           console.error("[inference] error:", message);
           setInferencePhase("error");
-          setInferenceMessage(message ?? "Unknown error.");
+          setInferenceMessage(lastLine(message) || "Unknown error.");
         }
       } catch (err) {
         console.warn("[inference] poll failed:", err);
@@ -124,7 +125,7 @@ export function useTileSelector({ onDone } = {}) {
         headers: { "Content-Type": "application/json" },
         body:    JSON.stringify({ tileIds: [...selectedTiles] }),
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw new Error(await refusal(res));
       const { job_id } = await res.json();
       console.log(`[inference] job_id received: ${job_id}`);
       setInferenceJobId(job_id);

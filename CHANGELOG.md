@@ -4,6 +4,10 @@ All notable changes to this fork are listed here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Fixed
+- Polygons mode now says why Train or Apply model failed, in the server's words (for example "No trained model in the data folder. Train one first."), instead of "HTTP 400", "Training failed" or "Error — check console". A failed script shows the last line of its output.
+- After training, the page says how to use the new model: select tiles with ⇧ held, then press Apply model. Training alone does not change the map.
+
 ## [2.0.0-rc.1] - 2026-12-13
 
 Release candidate of lines mode, for a timed test before 2.0.0. Lines mode draws the reference's edge lines block by block, with controls on bias: a sealed blind sample, planted errors checked at submit, a record of where every point came from, and a bias report.

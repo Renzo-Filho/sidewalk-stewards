@@ -541,7 +541,10 @@ html, body, #root {
 }
 
 .trainingStatus.done  { color: #333; }
-.trainingStatus.error { color: #999; }
+.trainingStatus.error { color: #a94442; }
+
+/* A message wraps instead of pushing the header wider. */
+.trainingStatusMessage { white-space: normal; max-width: 320px; }
 
 .trainingStatusSpinner {
   display: inline-block;
