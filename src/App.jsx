@@ -328,6 +328,7 @@ export default function App() {
                   setIsDrawing={setIsDrawing}
                   trainingPhase={trainingPhase}
                   trainingProgress={trainingProgress}
+                  trainingMessage={trainingMessage}
                   handleTrainClick={handleTrainClick}
                   handleTrainDismiss={handleTrainDismiss}
                 />
@@ -348,7 +349,7 @@ function Workspace({
   tileSelector, suggestions, selectedKeys, setSelectedKeys,
   editedSuggestions, setEditedSuggestions, selectedFeatures, editingFeaturesMap,
   isDrawing, setIsDrawing,
-  trainingPhase, trainingProgress, handleTrainClick, handleTrainDismiss,
+  trainingPhase, trainingProgress, trainingMessage, handleTrainClick, handleTrainDismiss,
 }) {
   const { tiles, viewportTileIds, activeMeta, activeMetaById, viewLevel } = useTiles({
     bounds, mapZoom,
