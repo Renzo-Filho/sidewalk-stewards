@@ -15,6 +15,7 @@ import { useDrawPolygon } from "./hooks/useDrawPolygon";
 import { useTileSelector } from "./hooks/useTileSelector";
 import { useTileSelectorLayer } from "./hooks/useTileSelectorLayer";
 import { TileRow } from "./components/TileRow";
+import { refusal, lastLine } from "./utils/linesApi";
 import { ParallelCoordinateChart } from "./components/ParallelCoordinateChart";
 import { BrushControls } from "./components/BrushControls";
 import { tileToLngLatBounds } from "./utils/tileUtils";
@@ -191,6 +192,7 @@ export default function App() {
   const [trainingPhase,    setTrainingPhase]    = useState("idle");
   const [trainingJobId,    setTrainingJobId]    = useState(null);
   const [trainingProgress, setTrainingProgress] = useState({ epoch: 0, total: 200 });
+  const [trainingMessage,  setTrainingMessage]  = useState("");
 
   const handleTrainClick   = useCallback(() => setTrainingPhase("confirming"), []);
   const handleTrainCancel  = useCallback(() => setTrainingPhase("idle"), []);
@@ -198,6 +200,7 @@ export default function App() {
     setTrainingPhase("idle");
     setTrainingJobId(null);
     setTrainingProgress({ epoch: 0, total: 200 });
+    setTrainingMessage("");
   }, []);
 
   const handleTrainConfirm = useCallback(async () => {
@@ -210,13 +213,14 @@ export default function App() {
         headers: { "Content-Type": "application/json" },
         body:    JSON.stringify(fc),
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw new Error(await refusal(res));
       const { job_id } = await res.json();
       setTrainingJobId(job_id);
       setSelectedKeys(new Set());
       setEditedSuggestions(new Map());
     } catch (err) {
       console.error("Failed to start training:", err);
+      setTrainingMessage(err.message);
       setTrainingPhase("error");
     }
   }, [selectedFeatures]);
@@ -236,6 +240,7 @@ export default function App() {
           setTrainingPhase("done");
         } else if (status === "error") {
           clearInterval(id);
+          setTrainingMessage(lastLine(message) || "Unknown error.");
           setTrainingPhase("error");
           console.error("Training failed:", message ?? "Unknown error.");
         }
@@ -323,6 +328,7 @@ export default function App() {
                   setIsDrawing={setIsDrawing}
                   trainingPhase={trainingPhase}
                   trainingProgress={trainingProgress}
+                  trainingMessage={trainingMessage}
                   handleTrainClick={handleTrainClick}
                   handleTrainDismiss={handleTrainDismiss}
                 />
@@ -343,7 +349,7 @@ function Workspace({
   tileSelector, suggestions, selectedKeys, setSelectedKeys,
   editedSuggestions, setEditedSuggestions, selectedFeatures, editingFeaturesMap,
   isDrawing, setIsDrawing,
-  trainingPhase, trainingProgress, handleTrainClick, handleTrainDismiss,
+  trainingPhase, trainingProgress, trainingMessage, handleTrainClick, handleTrainDismiss,
 }) {
   const { tiles, viewportTileIds, activeMeta, activeMetaById, viewLevel } = useTiles({
     bounds, mapZoom,
@@ -542,13 +548,17 @@ function Workspace({
                 )}
                 {trainingPhase === "done" && (
                   <>
-                    Model trained
+                    <span className="trainingStatusMessage">
+                      Model trained. To use it, hold ⇧ to select tiles on the map, then press Apply model.
+                    </span>
                     <button className="trainingStatusDismiss" onClick={handleTrainDismiss}>✕</button>
                   </>
                 )}
                 {trainingPhase === "error" && (
                   <>
-                    Training failed
+                    <span className="trainingStatusMessage">
+                      Training failed{trainingMessage ? `: ${trainingMessage}` : "."}
+                    </span>
                     <button className="trainingStatusDismiss" onClick={handleTrainDismiss}>✕</button>
                   </>
                 )}

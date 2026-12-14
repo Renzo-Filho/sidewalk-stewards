@@ -185,7 +185,9 @@ export function BrushControls({
           boxShadow:     "0 1px 3px rgba(0,0,0,0.08)",
           whiteSpace:    "nowrap",
         }}>
-          Error — check console
+          <span style={{ whiteSpace: "normal", maxWidth: 260 }}>
+            The model could not run{inferenceMessage ? `: ${inferenceMessage}` : "."}
+          </span>
           <DismissBtn onClick={dismissInference} />
         </div>
       )}
